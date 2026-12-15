@@ -3,7 +3,7 @@
  * Covers advanced features and edge cases to improve coverage
  */
 
-import { describe, test, beforeEach, afterEach } from 'node:test';
+import { describe, test, before, after, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert';
 import {
   RateLimiter,
@@ -14,9 +14,19 @@ import {
   PSCRateLimitError
 } from '../runtime/server-components/index.js';
 
-// Sleep helper
-function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
+// The clock is frozen for the whole file: token buckets refill with time, so
+// on a slow machine a bucket could refill between two requests of a test and
+// let through a request the test expects to be blocked. Tests that need time
+// to pass advance it explicitly.
+before(() => mock.timers.enable({ apis: ['Date'], now: Date.now() }));
+after(() => mock.timers.reset());
+
+/**
+ * Advance the mocked clock
+ * @param {number} ms - Milliseconds
+ */
+function advanceTime(ms) {
+  mock.timers.tick(ms);
 }
 
 // Mock Redis client for testing
@@ -239,7 +249,7 @@ describe('RedisRateLimitStore', () => {
     let result = await store.get('key1');
     assert.deepStrictEqual(result, { value: 'test' });
 
-    await sleep(1100); // Wait 1.1 seconds for expiration
+    advanceTime(1100); // Past the 1 second TTL
 
     result = await store.get('key1');
     assert.strictEqual(result, null);
@@ -248,7 +258,7 @@ describe('RedisRateLimitStore', () => {
   test('set without TTL persists indefinitely', async () => {
     await store.set('key1', { value: 'test' });
 
-    await sleep(100);
+    advanceTime(100);
 
     const result = await store.get('key1');
     assert.deepStrictEqual(result, { value: 'test' });
