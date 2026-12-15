@@ -36,6 +36,144 @@ function isAsyncValidator(rule) {
  * Check if localStorage is available (SSR-safe)
  * @returns {boolean}
  */
+const len = (value) => (Array.isArray(value) ? value : String(value)).length;
+const unit = (value) => (Array.isArray(value) ? 'items' : 'characters');
+
+/**
+ * Structural equality for field values (arrays, plain objects, Dates), so a
+ * field holding a copy of its initial array or object is not reported dirty.
+ */
+function sameValue(a, b) {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (a instanceof Date || b instanceof Date) {
+    return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
+  }
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const proto = Object.getPrototypeOf(a);
+  if (proto !== Object.getPrototypeOf(b) || (proto !== Array.prototype && proto !== Object.prototype && proto !== null)) {
+    return false;
+  }
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length &&
+    keys.every(k => Object.hasOwn(b, k) && sameValue(a[k], b[k]));
+}
+
+/**
+ * Read the value carried by an input event, or return a plain value as is.
+ */
+function eventValue(eventOrValue) {
+  const target = eventOrValue?.target;
+  if (!target) return eventOrValue;
+  if (target.type === 'checkbox') return target.checked;
+  if (target.type === 'select-multiple' && target.options) {
+    return Array.from(target.options).filter(o => o.selected).map(o => o.value);
+  }
+  return target.value;
+}
+
+/**
+ * Validation engine shared by useForm fields and useField.
+ *
+ * - Sync rules run first; a sync failure cancels any async run in flight, so
+ *   a late async result can never overwrite it.
+ * - Async rules are debounced. A newer run supersedes older ones, and an older
+ *   run's promise settles with the newer run's result (it never hangs).
+ * - cancel() stops everything and settles pending promises.
+ *
+ * @private
+ */
+function createValidation(value, error, validating, rules, getAllValues) {
+  const syncRules = rules.filter(r => !isAsyncValidator(r));
+  const asyncRules = rules.filter(isAsyncValidator);
+  let version = 0;
+  let pending = null;
+  const timers = new Map();
+
+  const fail = (result, rule) => {
+    error.set(typeof result === 'string' ? result : rule?.message || 'Invalid');
+    return false;
+  };
+
+  const clearTimers = () => {
+    for (const t of timers.values()) {
+      clearTimeout(t.id);
+      t.resolve();
+    }
+    timers.clear();
+  };
+
+  const cancel = () => {
+    version++;
+    pending = null;
+    clearTimers();
+    validating.set(false);
+  };
+
+  // `all` overrides the values passed to validators (useField(...).validate(values))
+  const validateSync = (all = getAllValues()) => {
+    const current = value.peek();
+    for (const rule of syncRules) {
+      let result;
+      try {
+        result = rule.validate(current, all);
+      } catch (err) {
+        result = err?.message || 'Validation failed';
+      }
+      if (result !== true) {
+        cancel();
+        return fail(result, rule);
+      }
+    }
+    if (asyncRules.length === 0) error.set(null);
+    return true;
+  };
+
+  const run = async (v, all = getAllValues()) => {
+    if (!validateSync(all)) return false;
+    if (asyncRules.length === 0) return true;
+
+    const current = value.peek();
+    validating.set(true);
+    try {
+      for (const rule of asyncRules) {
+        const previous = timers.get(rule);
+        if (previous) {
+          clearTimeout(previous.id);
+          previous.resolve();
+        }
+        await new Promise((resolve) => {
+          timers.set(rule, { id: setTimeout(resolve, rule.debounce ?? 300), resolve });
+        });
+        if (v !== version) return null;
+        timers.delete(rule);
+
+        const result = await rule.validate(current, all);
+        if (v !== version) return null;
+        if (result !== true) {
+          validating.set(false);
+          return fail(result, rule);
+        }
+      }
+      error.set(null);
+      validating.set(false);
+      return true;
+    } catch (err) {
+      if (v !== version) return null;
+      validating.set(false);
+      return fail(err?.message || 'Validation failed');
+    }
+  };
+
+  const validate = (all) => {
+    const p = run(++version, all).then(r => (r === null && pending && pending !== p ? pending : r));
+    pending = p;
+    return p;
+  };
+
+  return { validate, validateSync, cancel };
+}
+
 function isLocalStorageAvailable() {
   try {
     return typeof localStorage !== 'undefined' && localStorage !== null;
@@ -69,8 +207,8 @@ export const validators = {
   minLength: (length, message) => ({
     validate: (value) => {
       if (!value) return true; // Let required handle empty
-      if (String(value).length < length) {
-        return message || `Must be at least ${length} characters`;
+      if (len(value) < length) {
+        return message || `Must be at least ${length} ${unit(value)}`;
       }
       return true;
     }
@@ -84,8 +222,8 @@ export const validators = {
   maxLength: (length, message) => ({
     validate: (value) => {
       if (!value) return true;
-      if (String(value).length > length) {
-        return message || `Must be at most ${length} characters`;
+      if (len(value) > length) {
+        return message || `Must be at most ${length} ${unit(value)}`;
       }
       return true;
     }
@@ -129,6 +267,8 @@ export const validators = {
   pattern: (pattern, message = 'Invalid format') => ({
     validate: (value) => {
       if (!value) return true;
+      // A /g or /y regex keeps lastIndex between calls: reset it
+      pattern.lastIndex = 0;
       return pattern.test(String(value)) || message;
     }
   }),
@@ -357,7 +497,7 @@ export const validators = {
     debounce: options.debounce ?? 300,
     validate: async (value, allValues) => {
       const error = await validateFn(value, allValues);
-      return error === null ? true : error;
+      return error == null || error === true ? true : error;
     }
   })
 };
@@ -431,7 +571,7 @@ export function useForm(initialValues, validationSchema = {}, options = {}) {
         const parsed = JSON.parse(savedDraft);
         if (parsed && typeof parsed === 'object') {
           for (const key of Object.keys(initialValues)) {
-            if (key in parsed && !persistExclude.includes(key)) {
+            if (Object.hasOwn(parsed, key) && !persistExclude.includes(key)) {
               restoredValues[key] = parsed[key];
             }
           }
@@ -445,160 +585,54 @@ export function useForm(initialValues, validationSchema = {}, options = {}) {
   // Create field states
   const fields = {};
   const fieldNames = Object.keys(initialValues);
-
-  // Version counters for async validation race condition handling
-  const validationVersions = {};
-  const debounceTimers = {};
+  const validations = {};
 
   for (const name of fieldNames) {
-    const initialValue = initialValues[name];
     const startValue = restoredValues[name];
-    const rules = validationSchema[name] || [];
-
-    // Separate sync and async rules
-    const syncRules = rules.filter(r => !isAsyncValidator(r));
-    const asyncRules = rules.filter(r => isAsyncValidator(r));
 
     const value = pulse(startValue);
+    // Baseline for dirty tracking: moves when reset(newValues) is called
+    const initial = pulse(initialValues[name]);
     const error = pulse(null);
     const touched = pulse(false);
     const validating = pulse(false);
-    const dirty = computed(() => value.get() !== initialValue);
+    const dirty = computed(() => !sameValue(value.get(), initial.get()));
     const valid = computed(() => error.get() === null && !validating.get());
 
-    // Initialize version counter
-    validationVersions[name] = 0;
-    debounceTimers[name] = new Map();
-
-    /**
-     * Run sync validators only
-     */
-    const validateFieldSync = () => {
-      const currentValue = value.get();
-      const allValues = getValues();
-
-      for (const rule of syncRules) {
-        const result = rule.validate(currentValue, allValues);
-        if (result !== true) {
-          error.set(typeof result === 'string' ? result : rule.message || 'Invalid');
-          return false;
-        }
-      }
-      return true;
-    };
-
-    /**
-     * Run async validators with debouncing
-     */
-    const validateFieldAsync = async () => {
-      if (asyncRules.length === 0) return true;
-
-      const version = ++validationVersions[name];
-      validating.set(true);
-
-      try {
-        const currentValue = value.get();
-        const allValues = getValues();
-
-        for (const rule of asyncRules) {
-          // Cancel previous debounce timer for this rule
-          const existingTimer = debounceTimers[name].get(rule);
-          if (existingTimer) {
-            clearTimeout(existingTimer);
-          }
-
-          // Debounce async validation
-          await new Promise((resolve) => {
-            const timer = setTimeout(resolve, rule.debounce || 300);
-            debounceTimers[name].set(rule, timer);
-          });
-
-          // Check if this validation is still current
-          if (version !== validationVersions[name]) {
-            return null; // Cancelled
-          }
-
-          const result = await rule.validate(currentValue, allValues);
-
-          // Check again after async operation
-          if (version !== validationVersions[name]) {
-            return null; // Cancelled
-          }
-
-          if (result !== true) {
-            error.set(typeof result === 'string' ? result : rule.message || 'Invalid');
-            validating.set(false);
-            return false;
-          }
-        }
-
-        // All async validations passed
-        if (version === validationVersions[name]) {
-          error.set(null);
-          validating.set(false);
-        }
-        return true;
-      } catch (err) {
-        if (version === validationVersions[name]) {
-          error.set(err.message || 'Validation failed');
-          validating.set(false);
-        }
-        return false;
-      }
-    };
-
-    /**
-     * Full validation (sync + async)
-     */
-    const validateField = async () => {
-      // First run sync validators
-      if (!validateFieldSync()) {
-        validating.set(false);
-        return false;
-      }
-
-      // Then run async validators
-      if (asyncRules.length > 0) {
-        const result = await validateFieldAsync();
-        if (result === null) return null; // Cancelled
-        return result;
-      }
-
-      error.set(null);
-      return true;
-    };
+    const validation = createValidation(
+      value, error, validating,
+      (Object.hasOwn(validationSchema, name) && validationSchema[name]) || [],
+      peekValues
+    );
+    validations[name] = validation;
 
     // Event handlers
     const onChange = (eventOrValue) => {
-      const newValue = eventOrValue?.target
-        ? (eventOrValue.target.type === 'checkbox'
-          ? eventOrValue.target.checked
-          : eventOrValue.target.value)
-        : eventOrValue;
-
-      value.set(newValue);
-
-      if (validateOnChange && (mode === 'onChange' || touched.get())) {
-        // Run sync validation immediately
-        validateFieldSync();
-        // Trigger async validation (debounced)
-        if (asyncRules.length > 0) {
-          validateField();
-        } else {
-          error.set(null);
-        }
+      value.set(eventValue(eventOrValue));
+      if (validateOnChange && (mode === 'onChange' || touched.peek())) {
+        validation.validate();
       }
     };
 
     const onBlur = () => {
       touched.set(true);
       if (validateOnBlur) {
-        validateField();
+        validation.validate();
       }
     };
 
     const onFocus = () => {
       // Could be used for analytics or UI effects
+    };
+
+    const resetField = (to = initial.peek()) => {
+      validation.cancel(); // Cancel pending async validation
+      batch(() => {
+        initial.set(to);
+        value.set(to);
+        error.set(null);
+        touched.set(false);
+      });
     };
 
     fields[name] = {
@@ -608,23 +642,16 @@ export function useForm(initialValues, validationSchema = {}, options = {}) {
       dirty,
       valid,
       validating,
-      validate: validateField,
-      validateSync: validateFieldSync,
+      validate: validation.validate,
+      validateSync: validation.validateSync,
       onChange,
       onBlur,
       onFocus,
-      reset: () => {
-        validationVersions[name]++; // Cancel pending async validation
-        batch(() => {
-          value.set(initialValue);
-          error.set(null);
-          touched.set(false);
-          validating.set(false);
-        });
-      },
+      reset: () => resetField(),
       setError: (msg) => error.set(msg),
       clearError: () => error.set(null)
     };
+    validation.resetTo = resetField;
   }
 
   // ========================================================================
@@ -694,6 +721,18 @@ export function useForm(initialValues, validationSchema = {}, options = {}) {
   }
 
   /**
+   * Current values without tracking (used by validators, so validating inside
+   * an effect does not subscribe it to every field)
+   */
+  function peekValues() {
+    const values = {};
+    for (const name of fieldNames) {
+      values[name] = fields[name].value.peek();
+    }
+    return values;
+  }
+
+  /**
    * Set multiple values at once
    */
   function setValues(newValues, shouldValidate = false) {
@@ -733,7 +772,7 @@ export function useForm(initialValues, validationSchema = {}, options = {}) {
   async function runFormLevelValidation() {
     if (!formValidate) return true;
 
-    const allValues = getValues();
+    const allValues = peekValues();
     let result;
     try {
       result = formValidate(allValues);
@@ -746,21 +785,18 @@ export function useForm(initialValues, validationSchema = {}, options = {}) {
       return false;
     }
 
-    if (!result || typeof result !== 'object') {
-      formError.set(null);
-      return true;
-    }
-
-    // Check if any errors were returned
-    const errorKeys = Object.keys(result);
-    if (errorKeys.length === 0) {
+    // Keep only real messages: { email: null } or { email: undefined } means "no error"
+    const entries = result && typeof result === 'object'
+      ? Object.entries(result).filter(([, message]) => message != null && message !== false && message !== '')
+      : [];
+    if (entries.length === 0) {
       formError.set(null);
       return true;
     }
 
     // Apply errors to fields and form
     batch(() => {
-      for (const [key, message] of Object.entries(result)) {
+      for (const [key, message] of entries) {
         if (key === '_form') {
           formError.set(message);
         } else if (fields[key]) {
@@ -793,20 +829,13 @@ export function useForm(initialValues, validationSchema = {}, options = {}) {
     // Clear form-level error before re-validating
     formError.set(null);
 
-    // First run all sync validations
-    let allValid = validateAllSync();
-
-    // Then run async validations in parallel
-    const asyncResults = await Promise.all(
+    // Sync rules run at once, async ones in parallel. A run superseded by a
+    // newer one resolves with the newer result; null only means the field was
+    // reset meanwhile.
+    const results = await Promise.all(
       fieldNames.map(name => fields[name].validate())
     );
-
-    // Check results (null means cancelled, which we treat as valid for now)
-    for (const result of asyncResults) {
-      if (result === false) {
-        allValid = false;
-      }
-    }
+    let allValid = !results.includes(false);
 
     // Run form-level validation if field-level passed
     if (allValid && formValidate) {
@@ -875,17 +904,22 @@ export function useForm(initialValues, validationSchema = {}, options = {}) {
   }
 
   // Set up draft persistence effect
+  let disposePersist = null;
   if (canPersist) {
+    let firstRun = true;
     // Watch for field value changes and debounce-save
-    const disposeEffect = effect(() => {
+    disposePersist = effect(() => {
       // Track all field values
       for (const name of fieldNames) {
         fields[name].value.get();
       }
-      // Schedule save (debounced)
+      // An untouched form does not create a draft
+      if (firstRun) {
+        firstRun = false;
+        return;
+      }
       scheduleDraftSave();
     });
-    onCleanup(disposeEffect);
   }
 
   // ========================================================================
@@ -898,10 +932,10 @@ export function useForm(initialValues, validationSchema = {}, options = {}) {
   function reset(newValues) {
     batch(() => {
       for (const name of fieldNames) {
-        const resetValue = newValues?.[name] ?? initialValues[name];
-        fields[name].value.set(resetValue);
-        fields[name].error.set(null);
-        fields[name].touched.set(false);
+        // New values become the baseline for dirty tracking; null is a value
+        validations[name].resetTo(
+          newValues && Object.hasOwn(newValues, name) ? newValues[name] : initialValues[name]
+        );
       }
       isSubmitting.set(false);
       submitError.set(null);
@@ -922,32 +956,33 @@ export function useForm(initialValues, validationSchema = {}, options = {}) {
       event.preventDefault();
     }
 
-    submitCount.update(c => c + 1);
-    submitError.set(null);  // #29: Clear previous submit error
+    // Ignore a second submit while one is running (double click, Enter + click)
+    if (isSubmitting.peek()) return false;
 
-    // Mark all fields as touched
     batch(() => {
+      submitCount.update(c => c + 1);
+      submitError.set(null);  // #29: Clear previous submit error
+      isSubmitting.set(true);
+      // Mark all fields as touched
       for (const name of fieldNames) {
         fields[name].touched.set(true);
       }
     });
 
-    // Validate if required
-    if (validateOnSubmit) {
-      const valid = await validateAll();
-      if (!valid) {
-        if (onError) {
-          onError(errors.get());
-        }
-        return false;
-      }
-    }
-
-    isSubmitting.set(true);
-
     try {
+      // Validate if required
+      if (validateOnSubmit) {
+        const valid = await validateAll();
+        if (!valid) {
+          if (onError) {
+            onError(errors.peek());
+          }
+          return false;
+        }
+      }
+
       if (onSubmit) {
-        await onSubmit(getValues());
+        await onSubmit(peekValues());
       }
 
       // Clear draft on successful submit
@@ -957,7 +992,7 @@ export function useForm(initialValues, validationSchema = {}, options = {}) {
 
       return true;
     } catch (err) {
-      const errorMessage = err.message || 'Submit failed';
+      const errorMessage = (typeof err === 'string' ? err : err?.message) || 'Submit failed';
       submitError.set(errorMessage);  // #29: Set reactive submit error
       if (onError) {
         onError({ _form: errorMessage });
@@ -1009,15 +1044,11 @@ export function useForm(initialValues, validationSchema = {}, options = {}) {
       clearTimeout(persistTimer);
       persistTimer = null;
     }
-    // Clear debounce timers
+    disposePersist?.();
+    disposePersist = null;
+    // Cancel async validations (pending promises settle, timers are cleared)
     for (const name of fieldNames) {
-      const timers = debounceTimers[name];
-      if (timers) {
-        for (const timerId of timers.values()) {
-          clearTimeout(timerId);
-        }
-        timers.clear();
-      }
+      validations[name].cancel();
     }
   };
   onCleanup(dispose);
@@ -1078,169 +1109,36 @@ export function useField(initialValue, rules = [], options = {}) {
   const error = pulse(null);
   const touched = pulse(false);
   const validating = pulse(false);
-  const dirty = computed(() => value.get() !== initialValue);
+  const dirty = computed(() => !sameValue(value.get(), initialValue));
   const valid = computed(() => error.get() === null && !validating.get());
 
-  // Separate sync and async rules
-  const syncRules = rules.filter(r => !isAsyncValidator(r));
-  const asyncRules = rules.filter(r => isAsyncValidator(r));
-
-  // Version counter for race condition handling
-  let validationVersion = 0;
-
-  // Debounce timers per async rule
-  const debounceTimers = new Map();
-
-  /**
-   * Run synchronous validators
-   */
-  const validateSync = (currentValue, allValues = {}) => {
-    for (const rule of syncRules) {
-      const result = rule.validate(currentValue, allValues);
-      if (result !== true) {
-        error.set(typeof result === 'string' ? result : rule.message || 'Invalid');
-        return false;
-      }
-    }
-    return true;
-  };
-
-  /**
-   * Run async validators with debouncing and race condition handling
-   */
-  const validateAsync = async (currentValue, allValues = {}) => {
-    if (asyncRules.length === 0) return true;
-
-    const version = ++validationVersion;
-    validating.set(true);
-
-    try {
-      for (const rule of asyncRules) {
-        // Cancel previous debounce timer for this rule
-        const existingTimer = debounceTimers.get(rule);
-        if (existingTimer) {
-          clearTimeout(existingTimer);
-        }
-
-        // Debounce async validation
-        await new Promise((resolve) => {
-          const timer = setTimeout(resolve, rule.debounce || 300);
-          debounceTimers.set(rule, timer);
-        });
-
-        // Check if this validation is still current
-        if (version !== validationVersion) {
-          return null; // Cancelled
-        }
-
-        const result = await rule.validate(currentValue, allValues);
-
-        // Check again after async operation
-        if (version !== validationVersion) {
-          return null; // Cancelled
-        }
-
-        if (result !== true) {
-          error.set(typeof result === 'string' ? result : rule.message || 'Invalid');
-          validating.set(false);
-          return false;
-        }
-      }
-
-      // All async validations passed
-      if (version === validationVersion) {
-        error.set(null);
-        validating.set(false);
-      }
-      return true;
-    } catch (err) {
-      if (version === validationVersion) {
-        error.set(err.message || 'Validation failed');
-        validating.set(false);
-      }
-      return false;
-    }
-  };
-
-  /**
-   * Full validation (sync + async)
-   */
-  const validate = async (allValues = {}) => {
-    const currentValue = value.get();
-
-    // First run sync validators
-    if (!validateSync(currentValue, allValues)) {
-      validating.set(false);
-      return false;
-    }
-
-    // Then run async validators
-    if (asyncRules.length > 0) {
-      const result = await validateAsync(currentValue, allValues);
-      if (result === null) return null; // Cancelled
-      return result;
-    }
-
-    error.set(null);
-    return true;
-  };
-
-  /**
-   * Sync-only validation (for immediate feedback)
-   */
-  const validateSyncOnly = (allValues = {}) => {
-    const currentValue = value.get();
-    if (!validateSync(currentValue, allValues)) {
-      return false;
-    }
-    if (syncRules.length > 0 && asyncRules.length === 0) {
-      error.set(null);
-    }
-    return true;
-  };
+  // A standalone field has no siblings: validators get an empty allValues
+  const validation = createValidation(value, error, validating, rules, () => ({}));
 
   const onChange = (eventOrValue) => {
-    const newValue = eventOrValue?.target
-      ? (eventOrValue.target.type === 'checkbox'
-        ? eventOrValue.target.checked
-        : eventOrValue.target.value)
-      : eventOrValue;
-
-    value.set(newValue);
-
-    if (validateOnChange && touched.get()) {
-      // Run sync validation immediately
-      validateSyncOnly();
-      // Trigger async validation (debounced)
-      if (asyncRules.length > 0) {
-        validate();
-      }
+    value.set(eventValue(eventOrValue));
+    if (validateOnChange && touched.peek()) {
+      validation.validate();
     }
   };
 
   const onBlur = () => {
     touched.set(true);
     if (validateOnBlur) {
-      validate();
+      validation.validate();
     }
   };
 
   const reset = () => {
-    validationVersion++; // Cancel any pending async validation
+    validation.cancel(); // Cancel any pending async validation
     batch(() => {
       value.set(initialValue);
       error.set(null);
       touched.set(false);
-      validating.set(false);
     });
   };
 
-  const dispose = () => {
-    for (const timerId of debounceTimers.values()) {
-      clearTimeout(timerId);
-    }
-    debounceTimers.clear();
-  };
+  const dispose = validation.cancel;
   onCleanup(dispose);
 
   return {
@@ -1250,8 +1148,8 @@ export function useField(initialValue, rules = [], options = {}) {
     dirty,
     valid,
     validating,
-    validate,
-    validateSync: validateSyncOnly,
+    validate: validation.validate,
+    validateSync: validation.validateSync,
     onChange,
     onBlur,
     reset,
@@ -1289,6 +1187,9 @@ export function useFieldArray(initialValues = [], itemRules = []) {
   const createField = (value) => useField(value, itemRules);
 
   const fieldsArray = pulse(initialValues.map(createField));
+  const inRange = (i) => Number.isInteger(i) && i >= 0 && i < fieldsArray.peek().length;
+  // Removed fields stop their pending async validation
+  const drop = (list) => list.forEach(f => f.dispose());
 
   // Computed values
   const values = computed(() => fieldsArray.get().map(f => f.value.get()));
@@ -1312,10 +1213,14 @@ export function useFieldArray(initialValues = [], itemRules = []) {
   };
 
   const remove = (index) => {
-    fieldsArray.update(arr => arr.filter((_, i) => i !== index));
+    if (!inRange(index)) return;
+    const arr = fieldsArray.peek();
+    drop([arr[index]]);
+    fieldsArray.set(arr.filter((_, i) => i !== index));
   };
 
   const move = (from, to) => {
+    if (!inRange(from) || !inRange(to)) return;
     fieldsArray.update(arr => {
       const newArr = [...arr];
       const [item] = newArr.splice(from, 1);
@@ -1325,6 +1230,7 @@ export function useFieldArray(initialValues = [], itemRules = []) {
   };
 
   const swap = (indexA, indexB) => {
+    if (!inRange(indexA) || !inRange(indexB)) return;
     fieldsArray.update(arr => {
       const newArr = [...arr];
       [newArr[indexA], newArr[indexB]] = [newArr[indexB], newArr[indexA]];
@@ -1333,14 +1239,17 @@ export function useFieldArray(initialValues = [], itemRules = []) {
   };
 
   const replace = (index, value) => {
+    if (!inRange(index)) return;
     fieldsArray.update(arr => {
       const newArr = [...arr];
+      drop([newArr[index]]);
       newArr[index] = createField(value);
       return newArr;
     });
   };
 
   const reset = (newValues = initialValues) => {
+    drop(fieldsArray.peek());
     fieldsArray.set(newValues.map(createField));
   };
 
@@ -1348,7 +1257,7 @@ export function useFieldArray(initialValues = [], itemRules = []) {
    * Validate all fields synchronously only
    */
   const validateAllSync = () => {
-    const results = fieldsArray.get().map(f => f.validateSync());
+    const results = fieldsArray.peek().map(f => f.validateSync());
     return results.every(r => r);
   };
 
@@ -1356,21 +1265,16 @@ export function useFieldArray(initialValues = [], itemRules = []) {
    * Validate all fields (sync + async)
    */
   const validateAll = async () => {
-    // First run sync validation on all
-    const syncResults = validateAllSync();
-
-    // Then run async validation on all
+    // Sync rules run at once, async ones in parallel
     const asyncResults = await Promise.all(
-      fieldsArray.get().map(f => f.validate())
+      fieldsArray.peek().map(f => f.validate())
     );
 
     return asyncResults.every(r => r === true);
   };
 
   const dispose = () => {
-    for (const field of fieldsArray.get()) {
-      field.dispose?.();
-    }
+    drop(fieldsArray.peek());
   };
   onCleanup(dispose);
 
@@ -1445,6 +1349,8 @@ export function useFileField(options = {}) {
   const touched = pulse(false);
   const isDragging = pulse(false);
   const valid = computed(() => error.get() === null);
+  // dragenter/dragleave also fire when the pointer crosses child elements
+  let dragDepth = 0;
 
   // Track object URLs for cleanup
   let previewUrls = [];
@@ -1516,12 +1422,16 @@ export function useFileField(options = {}) {
       if (accept && accept.length > 0) {
         const fileType = file.type || '';
         const matched = accept.some(type => {
-          if (type.endsWith('/*')) {
-            // Wildcard match: image/* matches image/png
-            const prefix = type.slice(0, -2);
-            return fileType.startsWith(prefix);
+          const t = type.trim().toLowerCase();
+          if (t.startsWith('.')) {
+            // Extension match: .pdf matches report.PDF
+            return String(file.name || '').toLowerCase().endsWith(t);
           }
-          return fileType === type;
+          if (t.endsWith('/*')) {
+            // Wildcard match: image/* matches image/png (not imagery/x)
+            return fileType.toLowerCase().startsWith(t.slice(0, -1));
+          }
+          return fileType.toLowerCase() === t;
         });
         if (!matched) {
           return `File type "${fileType || 'unknown'}" is not allowed`;
@@ -1530,17 +1440,18 @@ export function useFileField(options = {}) {
 
       // Size validation
       if (maxSize && file.size > maxSize) {
-        const sizeMB = (maxSize / (1024 * 1024)).toFixed(1);
-        return `File "${file.name}" exceeds maximum size of ${sizeMB}MB`;
+        const size = maxSize >= 1024 * 1024
+          ? `${+(maxSize / (1024 * 1024)).toFixed(1)}MB`
+          : maxSize >= 1024 ? `${+(maxSize / 1024).toFixed(1)}KB` : `${maxSize} bytes`;
+        return `File "${file.name}" exceeds maximum size of ${size}`;
       }
     }
 
     // Custom validation
     if (customValidate) {
       const result = customValidate(fileList);
-      if (result !== true && typeof result === 'string') {
-        return result;
-      }
+      if (typeof result === 'string') return result;
+      if (result === false) return 'Invalid file';
     }
 
     return null;
@@ -1577,6 +1488,7 @@ export function useFileField(options = {}) {
   const onDragEnter = (event) => {
     event.preventDefault();
     event.stopPropagation();
+    dragDepth++;
     isDragging.set(true);
   };
 
@@ -1589,12 +1501,14 @@ export function useFileField(options = {}) {
   const onDragLeave = (event) => {
     event.preventDefault();
     event.stopPropagation();
-    isDragging.set(false);
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) isDragging.set(false);
   };
 
   const onDrop = (event) => {
     event.preventDefault();
     event.stopPropagation();
+    dragDepth = 0;
     isDragging.set(false);
 
     const droppedFiles = event?.dataTransfer?.files;
@@ -1647,6 +1561,7 @@ export function useFileField(options = {}) {
 
   const reset = () => {
     revokePreviewUrls();
+    dragDepth = 0;
     batch(() => {
       files.set([]);
       error.set(null);

@@ -1326,8 +1326,16 @@ el('span.error', fields.email.error.get());
 // Form state
 isValid.get();        // true if all fields pass validation
 errors.get();         // { email: 'Invalid email', _form: 'Form error', ... }
-fields.email.dirty.get();    // true if value changed from initial
+fields.email.dirty.get();    // true if value changed from initial (arrays/objects compared by content)
 fields.email.touched.get();  // true if field was blurred
+reset({ email: 'a@b.c' });   // New values become the dirty baseline; null is kept as a value
+
+// Validation behavior
+// - Sync rules run first; a sync failure cancels the async check in flight,
+//   so a late async answer never overwrites it.
+// - A validation superseded by a newer one resolves with the newer result
+//   (validateAll / handleSubmit never hang); reset() and dispose() settle it with null.
+// - A sync validator that throws becomes the field error.
 
 // ===== Submission State (v1.9.0) =====
 const { isSubmitting, submitCount, submitError } = useForm(values, schema, {
@@ -1335,7 +1343,8 @@ const { isSubmitting, submitCount, submitError } = useForm(values, schema, {
     await api.createUser(values);  // If this throws, submitError is set
   }
 });
-isSubmitting.get();     // true during async onSubmit
+isSubmitting.get();     // true from submit start (validation included) to the end of onSubmit;
+                        // a second handleSubmit() while true is ignored and returns false
 submitCount.get();      // Number of submit attempts
 submitError.get();      // null | 'Server error message' (set on submit failure, cleared on next submit)
 
@@ -1437,12 +1446,12 @@ const email = useField('', [validators.required(), validators.email()]);
 const tags = useFieldArray(['tag1'], [validators.required()]);
 tags.append('tag2');
 tags.remove(0);
-tags.move(0, 1);
+tags.move(0, 1);             // Out-of-range indexes are ignored (move, swap, replace, remove)
 tags.fields.get().forEach(field => field.value.get());
 
 // ===== File Upload Field (v1.9.0) =====
 const avatar = useFileField({
-  accept: ['image/png', 'image/jpeg'],  // Allowed MIME types
+  accept: ['image/png', 'image/jpeg'],  // MIME types, wildcards (image/*) or extensions (.pdf)
   maxSize: 5 * 1024 * 1024,             // 5MB max
   multiple: false,                        // Single file (default)
   maxFiles: 10,                           // Max files when multiple=true

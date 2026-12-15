@@ -29,7 +29,7 @@
     {
       "name": "form",
       "code": "export { useForm, validators } from './runtime/form.js';",
-      "gzip": 7600
+      "gzip": 7900
     },
     {
       "name": "islands client (hydrateIslands)",

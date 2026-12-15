@@ -354,6 +354,7 @@
     "test:expressions-coverage-boost": "node --test test/expressions-coverage-boost.test.js",
     "test:form": "node test/form.test.js",
     "test:form-coverage": "node test/form-coverage.test.js",
+    "test:form-correctness": "node --test test/form-correctness.test.js",
     "test:form-edge-cases": "node test/form-edge-cases.test.js",
     "test:form-v2": "node test/form-v2.test.js",
     "test:format": "node test/format.test.js",

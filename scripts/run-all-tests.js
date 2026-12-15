@@ -72,6 +72,7 @@ const testGroups = {
     'test:form-v2',
     'test:form-edge-cases',
     'test:form-coverage',
+    'test:form-correctness',
   ],
   async: [
     'test:async',

@@ -379,7 +379,7 @@ export declare function useFieldArray<T>(
 
 /** Options for useFileField() */
 export interface FileFieldOptions {
-  /** Allowed MIME types, e.g. ['image/png', 'image/jpeg'] */
+  /** Allowed types: MIME types ('image/png'), wildcards ('image/*') or extensions ('.pdf') */
   accept?: string[];
   /** Maximum size of each file, in bytes */
   maxSize?: number;
@@ -389,7 +389,7 @@ export interface FileFieldOptions {
   maxFiles?: number;
   /** Create object URLs to preview image files (default false) */
   preview?: boolean;
-  /** Custom check: true when valid, or an error message */
+  /** Custom check: true when valid, false ('Invalid file') or an error message */
   validate?: (files: File[]) => boolean | string;
 }
 

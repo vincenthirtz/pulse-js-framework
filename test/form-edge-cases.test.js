@@ -489,9 +489,9 @@ describe('Validator Edge Cases', () => {
   test('minLength handles non-strings by converting', () => {
     const rule = validators.minLength(3);
 
-    // Arrays convert to string like "1,2" which is 3 chars
-    assert.strictEqual(rule.validate([1, 2]), true); // "1,2" is 3 chars
-    assert.strictEqual(rule.validate([1]), 'Must be at least 3 characters'); // "1" is 1 char
+    // Arrays count their items, not the characters of "1,2"
+    assert.strictEqual(rule.validate([1, 2, 3]), true);
+    assert.strictEqual(rule.validate([1, 2]), 'Must be at least 3 items');
     assert.strictEqual(rule.validate(null), true); // null skipped
     assert.strictEqual(rule.validate(123), true); // "123" is 3 chars
     assert.strictEqual(rule.validate(12), 'Must be at least 3 characters'); // "12" is 2 chars
