@@ -17,6 +17,7 @@
 | 0011 | CSS Selector DOM Creation | Accepted | `el('div.container#main[data-x=1]')` parses selector into DOM elements. LRU cache (500 entries). ~2KB overhead. | `runtime/dom.js` |
 | 0012 | Optional CSS Preprocessors | Accepted | Auto-detect SASS/LESS/Stylus in style blocks. Priority: SASS > LESS > Stylus. Falls back to plain CSS. | `compiler/preprocessor.js` |
 | 0013 | Custom Error Hierarchy | Accepted | `CompileError` (Lexer/Parser/Transform), `RuntimeError` (Reactivity/DOM/Store/Router), `CLIError` (Config). All have code, suggestion, location. | `runtime/errors.js` |
+| 0014 | v3.0 "Revolution" Plan | Proposed | 10 independent lots, each shipped with tests, declarations and docs: universal signal interop, Suspense/resources, View Transitions routing, local-first store, Web Components output, template-cloning compiler, islands, AI-native tooling (MCP), complete types, public benchmarks and budgets. | See Milestone v3.0 |
 
 ## Milestone Plans
 
@@ -27,6 +28,24 @@
 | v1.9.0 (Milestone 6) | Form System V2 | Submit error state, conditional validators, cross-field validation, file uploads, draft persistence |
 | v1.9.1 (Milestone 7) | SSR Streaming | Streaming SSR, @client/@server directives, hydration mismatch, preload hints, SSG, framework adapters |
 | v2.0.0 (Milestone 9) | Ecosystem | SSE, persistence adapters, animations, i18n, portal enhancements, service worker |
+| v3.0 (Revolution) | Interop, async UI, zero-JS by default, AI-native | 10 lots, see below |
+
+## v3.0 "Revolution" Lots (ADR 0014)
+
+Each lot is shippable on its own (code, node:test tests, .d.ts, export map, docs) and committed separately.
+
+| Lot | Theme | Deliverables | Status |
+|-----|-------|--------------|--------|
+| 1 | Universal signal interop | `runtime/interop.js`: Observable (`Symbol.observable`, RxJS), Svelte store contract, async iterators, DOM events, TC39 `Signal` (feature-detected); protocol methods on `Pulse` | Done |
+| 2 | Async UI | `createResource`, `Suspense` boundaries, transitions (`startTransition`), SSR-aware | Planned |
+| 3 | Native animated navigation | Router integration of the View Transitions API, with reduced-motion fallback | Planned |
+| 4 | Local-first state | Cross-tab sync (BroadcastChannel), offline queue, optimistic mutations with rollback | Planned |
+| 5 | Web Components output | `@element` in .pulse compiles to a custom element (props/attributes, events, shadow DOM styles) | Planned |
+| 6 | Template-cloning compiler | Static subtrees emitted as `<template>` + `cloneNode`, fine-grained bindings only on dynamic parts | Planned |
+| 7 | Islands | `@island` with hydration strategies (load, idle, visible, media); zero JS for static parts | Planned |
+| 8 | AI-native tooling | `pulse mcp` (MCP stdio server: compile, lint, docs, scaffold) and generated `llms.txt` | Planned |
+| 9 | Complete types | Close the 557 known gaps in test/types/export-gaps.json, declarations for untyped entry points | Planned |
+| 10 | Proof | Public comparative benchmarks, bundle size and perf budgets enforced in CI | Planned |
 
 ## Foundational Principles
 

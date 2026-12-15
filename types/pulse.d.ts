@@ -53,6 +53,38 @@ export declare class Pulse<T = unknown> {
 
   /** Cleanup (for computed pulses) */
   dispose(): void;
+
+  /**
+   * Observable interop (RxJS `from()`, TC39 Observable draft): emits the
+   * current value, then each change.
+   */
+  '@@observable'(): PulseObservable<T>;
+
+  /**
+   * Async iteration: the current value, then each change, conflated to the
+   * latest value. Breaking out of the loop stops tracking.
+   */
+  [Symbol.asyncIterator](): AsyncIterableIterator<T>;
+}
+
+/** Observer accepted by PulseObservable#subscribe */
+export interface PulseObserver<T> {
+  next?(value: T): void;
+  error?(error: unknown): void;
+  complete?(): void;
+}
+
+/** Subscription returned by PulseObservable#subscribe */
+export interface PulseSubscription {
+  unsubscribe(): void;
+  readonly closed: boolean;
+}
+
+/** Observable view of a pulse (pulses never error nor complete) */
+export interface PulseObservable<T> {
+  subscribe(observer: PulseObserver<T>): PulseSubscription;
+  subscribe(next: (value: T) => void, error?: (error: unknown) => void, complete?: () => void): PulseSubscription;
+  '@@observable'(): PulseObservable<T>;
 }
 
 /**

@@ -591,6 +591,33 @@ export class Pulse {
   }
 
   /**
+   * Observable interop (TC39 Observable proposal, RxJS `from()`, zen-observable...).
+   * The subscription emits the current value, then each change. Pulses never complete.
+   * Also reachable as `pulse[Symbol.observable]()` when `Symbol.observable` exists.
+   * @returns {{subscribe: Function}} An Observable-like object
+   * @example
+   * import { from } from 'rxjs';
+   * from(count).subscribe(v => console.log(v));
+   */
+  ['@@observable']() {
+    return observePulse(this);
+  }
+
+  /**
+   * Async iteration over the values of the pulse: the current value first, then
+   * each change. Values are conflated: a slow consumer receives the latest value,
+   * not every intermediate one. Breaking out of the loop stops tracking.
+   * @returns {AsyncIterator<T>}
+   * @example
+   * for await (const value of count) {
+   *   if (value > 10) break;
+   * }
+   */
+  [Symbol.asyncIterator]() {
+    return iteratePulse(this);
+  }
+
+  /**
    * Notify all subscribers of a change
    * @private
    * @returns {void}
@@ -1537,6 +1564,104 @@ export function untrack(fn) {
   } finally {
     activeContext.currentEffect = prevEffect;
   }
+}
+
+// Symbol.observable only exists where a polyfill or library defines it
+if (typeof Symbol === 'function' && typeof Symbol.observable === 'symbol') {
+  Pulse.prototype[Symbol.observable] = Pulse.prototype['@@observable'];
+}
+
+/**
+ * Observable view of a pulse (see Pulse#@@observable).
+ * @param {Pulse} source
+ * @returns {{subscribe: Function}}
+ * @private
+ */
+function observePulse(source) {
+  const observable = {
+    subscribe(observerOrNext, error, complete) {
+      const observer = typeof observerOrNext === 'function'
+        ? { next: observerOrNext, error, complete }
+        : (observerOrNext || {});
+      let closed = false;
+      const stop = effect(() => {
+        const value = source.get();
+        // The observer must not subscribe to whatever it reads
+        if (!closed && typeof observer.next === 'function') untrack(() => observer.next(value));
+      });
+      return {
+        unsubscribe() {
+          if (closed) return;
+          closed = true;
+          stop();
+        },
+        get closed() { return closed; }
+      };
+    },
+    '@@observable'() { return observable; }
+  };
+  if (typeof Symbol === 'function' && typeof Symbol.observable === 'symbol') {
+    observable[Symbol.observable] = observable['@@observable'];
+  }
+  return observable;
+}
+
+/**
+ * Async iterator over a pulse's values, conflating to the latest value.
+ * @param {Pulse} source
+ * @returns {AsyncIterableIterator<*>}
+ * @private
+ */
+function iteratePulse(source) {
+  let hasValue = false;
+  let latest;
+  let waiting = null;
+  let done = false;
+  let stop = null;
+
+  const finish = () => {
+    if (done) return;
+    done = true;
+    if (stop) stop();
+    hasValue = false;
+    latest = undefined;
+    if (waiting) {
+      const resolve = waiting;
+      waiting = null;
+      resolve({ value: undefined, done: true });
+    }
+  };
+
+  stop = effect(() => {
+    const value = source.get();
+    if (done) return;
+    if (waiting) {
+      const resolve = waiting;
+      waiting = null;
+      resolve({ value, done: false });
+    } else {
+      hasValue = true;
+      latest = value;
+    }
+  });
+
+  return {
+    next() {
+      if (hasValue) {
+        const value = latest;
+        hasValue = false;
+        latest = undefined;
+        return Promise.resolve({ value, done: false });
+      }
+      if (done) return Promise.resolve({ value: undefined, done: true });
+      return new Promise(resolve => { waiting = resolve; });
+    },
+    return() {
+      finish();
+      return Promise.resolve({ value: undefined, done: true });
+    },
+    [Symbol.asyncIterator]() { return this; }
+  };
 }
 
 /**

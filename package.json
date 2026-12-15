@@ -178,6 +178,10 @@
       "types": "./types/sse.d.ts",
       "default": "./runtime/sse.js"
     },
+    "./runtime/interop": {
+      "types": "./types/interop.d.ts",
+      "default": "./runtime/interop.js"
+    },
     "./runtime/persistence": {
       "types": "./types/persistence.d.ts",
       "default": "./runtime/persistence.js"
@@ -320,6 +324,7 @@
     "test:portal": "node --test test/portal.test.js",
     "test:preprocessor": "node test/preprocessor.test.js",
     "test:preprocessor-coverage-boost": "node --test test/preprocessor-coverage-boost.test.js",
+    "test:interop": "node --test test/interop.test.js",
     "test:pulse": "node test/pulse.test.js",
     "test:release-deep-coverage": "node --experimental-test-module-mocks --test test/release-deep-coverage.test.js",
     "test:rollup-plugin": "node test/rollup-plugin.test.js",
@@ -409,8 +414,8 @@
   "engines": {
     "node": ">=20.0.0"
   },
-  "dependencies": {},
   "devDependencies": {
+    "signal-polyfill": "0.2.3",
     "typescript": "7.0.2"
   }
 }

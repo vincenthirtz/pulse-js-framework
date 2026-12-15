@@ -11,6 +11,9 @@ import { pulse, effect, computed, batch, watch, createState, memo, memoComputed,
 // DOM helpers (includes auto-ARIA)
 import { el, mount, on, text, bind, model, list, when, show, match, configureA11y, onMount, onUnmount, component } from 'pulse-js-framework/runtime';
 
+// Interop (Observable/RxJS, Svelte stores, async iterables, events, TC39 signals)
+import { toObservable, fromObservable, toStore, fromStore, toAsyncIterable, fromAsyncIterable, fromEvent, toSignal, fromSignal } from 'pulse-js-framework/runtime/interop';
+
 // Router
 import { createRouter, lazy, preload } from 'pulse-js-framework/runtime/router';
 

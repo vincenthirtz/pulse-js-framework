@@ -283,7 +283,7 @@ Detailed API documentation is in `.claude/context/`. These are **never loaded au
 
 | File | Topics | Load when... |
 |------|--------|-------------|
-| `api-core.md` | pulse, effect, computed, batch, watch, createState, memo, fromPromise, el, mount, bind, list, when, match, show, model | Working on reactivity or DOM |
+| `api-core.md` | pulse, effect, computed, batch, watch, createState, memo, fromPromise, interop (Observable, stores, async iterables, events, TC39 signals), el, mount, bind, list, when, match, show, model | Working on reactivity or DOM |
 | `api-router-store.md` | createRouter, lazy, preload, middleware, createStore, createActions, Context API | Working on routing, state management, or context |
 | `api-forms-async.md` | useForm, validators, useFileField, useFieldArray, useAsync, useResource, usePolling | Working on forms, validation, or async patterns |
 | `api-realtime.md` | createHttp, HttpError, createWebSocket, createGraphQLClient, useQuery, useMutation | Working on HTTP, WebSocket, or GraphQL |
@@ -372,6 +372,7 @@ import { createGraphQLClient, useQuery } from 'pulse-js-framework/runtime/graphq
 import { announce, trapFocus, validateA11y } from 'pulse-js-framework/runtime/a11y';
 import { renderToString, hydrate } from 'pulse-js-framework/runtime/ssr';
 import { enableDevTools, trackedPulse } from 'pulse-js-framework/runtime/devtools';
+import { toObservable, fromEvent, toStore, fromSignal } from 'pulse-js-framework/runtime/interop';
 import { compile } from 'pulse-js-framework/compiler';
 
 // Lite build (~5KB)

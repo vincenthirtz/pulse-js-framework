@@ -178,6 +178,33 @@ effect(() => {
 });
 ```
 
+### Interop (runtime/interop.js)
+
+Every pulse is natively an Observable (`pulse['@@observable']()`, and `[Symbol.observable]` when defined, so RxJS `from(count)` works) and an async iterable (`for await (const v of count)`: current value, then changes, conflated to the latest value).
+
+```javascript
+import {
+  toObservable, fromObservable,   // RxJS, zen-observable, TC39 Observable draft
+  toStore, fromStore,             // Svelte store contract ($store), nanostores
+  toAsyncIterable, fromAsyncIterable,
+  fromEvent,                      // EventTarget or Node EventEmitter
+  toSignal, fromSignal            // TC39 Signals (pass { Signal } or define globalThis.Signal)
+} from 'pulse-js-framework/runtime/interop';
+
+// to*: accept a pulse or a function reading pulses (wrapped in a computed)
+const total$ = toObservable(() => price.get() * qty.get());
+export const count = toStore(pulse(0));            // writable store; computed -> readable store
+for await (const q of toAsyncIterable(query, { signal })) { /* ... */ }
+const sig = toSignal(count, { Signal });          // read-only Signal.Computed, synced eagerly
+
+// from*: return an "external pulse" = Pulse + { error, done, dispose() },
+// disposed automatically with the effect/component that created it
+const width = fromEvent(window, 'resize', { map: () => innerWidth, initial: innerWidth });
+const ticks = fromObservable(interval(1000), 0);   // error/complete are terminal
+const mirror = fromSignal(tc39Signal, { Signal });  // updates in a microtask; errors recoverable
+width.dispose();
+```
+
 ### DOM Creation (runtime/dom.js)
 
 ```javascript
