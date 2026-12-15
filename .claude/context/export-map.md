@@ -18,7 +18,7 @@ import { toObservable, fromObservable, toStore, fromStore, toAsyncIterable, from
 import { createResource, Suspense, startTransition, createTransition, isTransitionPending } from 'pulse-js-framework/runtime/suspense';
 
 // Router
-import { createRouter, lazy, preload } from 'pulse-js-framework/runtime/router';
+import { createRouter, lazy, preload, viewTransitionName } from 'pulse-js-framework/runtime/router';
 
 // Store
 import { createStore, createActions, createGetters, combineStores, createModuleStore, usePlugin, loggerPlugin, historyPlugin } from 'pulse-js-framework/runtime/store';

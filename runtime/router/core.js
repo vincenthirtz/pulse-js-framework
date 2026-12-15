@@ -128,8 +128,17 @@ export function createRouter(options = {}) {
     persistScroll = false, // Persist scroll positions to sessionStorage
     persistScrollKey = 'pulse-router-scroll', // Storage key for scroll persistence
     parseQueryTypes = false, // Parse typed query params (numbers, booleans)
-    transition = null // CSS transition config { enterClass, enterActiveClass, leaveClass, leaveActiveClass, duration }
+    transition = null, // CSS transition config { enterClass, enterActiveClass, leaveClass, leaveActiveClass, duration }
+    viewTransitions = false // View Transitions API: true or { types, respectReducedMotion }
   } = options;
+
+  // View Transitions API config (document.startViewTransition)
+  const viewTransitionConfig = viewTransitions ? {
+    types: typeof viewTransitions === 'object' ? (viewTransitions.types ?? null) : null,
+    respectReducedMotion: typeof viewTransitions === 'object'
+      ? viewTransitions.respectReducedMotion !== false
+      : true
+  } : null;
 
   // Validate transition duration to prevent DoS (max 10s)
   const transitionConfig = transition ? {
@@ -151,6 +160,14 @@ export function createRouter(options = {}) {
   const currentMeta = pulse({});
   const isLoading = pulse(false);
   const routeError = pulse(null);
+  const activeViewTransition = pulse(null);
+
+  // Position in the session history, to tell back from forward navigations
+  let historyIndex = 0;
+  // True while a view transition update callback renders the new route
+  let renderingInViewTransition = false;
+  // Pending async route component render (awaited by view transitions)
+  let pendingRender = null;
 
   // Route error handler (configurable)
   let onRouteError = options.onRouteError || null;
@@ -370,7 +387,8 @@ export function createRouter(options = {}) {
 
       // Update URL
       const url = mode === 'hash' ? `#${fullPath}` : `${base}${fullPath}`;
-      const historyState = { path: fullPath, ...(state || {}) };
+      if (!replace) historyIndex++;
+      const historyState = { path: fullPath, ...(state || {}), __pulseIdx: historyIndex };
 
       if (replace) {
         window.history.replaceState(historyState, '', url);
@@ -378,11 +396,11 @@ export function createRouter(options = {}) {
         window.history.pushState(historyState, '', url);
       }
 
-      // Update reactive state
-      await updateRoute(path, parsedQuery, match);
-
-      // Handle scroll behavior
-      handleScroll(to, from, scrollManager.getScrollPosition(path), scrollBehavior);
+      // Update reactive state and scroll, in a view transition when enabled
+      await commitNavigation(async () => {
+        await updateRoute(path, parsedQuery, match);
+        handleScroll(to, from, scrollManager.getScrollPosition(path), scrollBehavior);
+      }, to, from, replace ? 'replace' : 'forward', options.viewTransition);
 
       // Issue #66: Run afterEnter hooks for the new route
       const enterCallbacks = afterEnterHooks.get(path);
@@ -438,10 +456,94 @@ export function createRouter(options = {}) {
   /**
    * Handle browser navigation (back/forward)
    */
-  function handlePopState() {
+  function handlePopState(event) {
     const path = getPath();
     const query = parseQuery(window.location.search);
-    updateRoute(path, query);
+    const index = event?.state?.__pulseIdx;
+    let direction = 'back';
+    if (typeof index === 'number') {
+      direction = index > historyIndex ? 'forward' : 'back';
+      historyIndex = index;
+    }
+    const match = findRoute(path);
+    const to = { path, params: match?.params || {}, query, meta: match?.route?.meta || {} };
+    const from = { path: currentPath.peek(), params: currentParams.peek(), query: currentQuery.peek(), meta: currentMeta.peek() };
+    return commitNavigation(() => updateRoute(path, query, match), to, from, direction);
+  }
+
+  /**
+   * Whether this navigation should run in a view transition.
+   * @param {Object} to - Target route context
+   * @param {boolean} [requested] - navigate() option; false disables it
+   * @returns {boolean}
+   */
+  function shouldUseViewTransition(to, requested) {
+    if (!viewTransitionConfig || requested === false) return false;
+    if (to.meta && to.meta.viewTransition === false) return false;
+    if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function') return false;
+    if (viewTransitionConfig.respectReducedMotion && typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Apply a navigation's DOM update, inside document.startViewTransition()
+   * when view transitions are enabled and supported. The update waits for
+   * async route components, so the new view is captured once rendered.
+   * @param {function(): Promise<void>|void} update
+   * @param {Object} to
+   * @param {Object} from
+   * @param {'forward'|'back'|'replace'} direction
+   * @param {boolean} [requested]
+   * @returns {Promise<void>}
+   */
+  async function commitNavigation(update, to, from, direction, requested) {
+    if (!shouldUseViewTransition(to, requested)) {
+      await update();
+      return;
+    }
+
+    const root = document.documentElement;
+    if (root && root.dataset) root.dataset.pulseNavigation = direction;
+
+    const types = [`pulse-${direction}`];
+    const extra = typeof viewTransitionConfig.types === 'function'
+      ? viewTransitionConfig.types({ to, from, direction })
+      : viewTransitionConfig.types;
+    if (Array.isArray(extra)) types.push(...extra);
+
+    const run = async () => {
+      renderingInViewTransition = true;
+      try {
+        await update();
+        if (pendingRender) await pendingRender;
+      } finally {
+        renderingInViewTransition = false;
+      }
+    };
+
+    let transition;
+    try {
+      // Level 2 form, with transition types
+      transition = document.startViewTransition({ update: run, types });
+    } catch {
+      transition = document.startViewTransition(run);
+    }
+
+    activeViewTransition.set(transition);
+    const clear = () => {
+      if (activeViewTransition.peek() === transition) activeViewTransition.set(null);
+    };
+    if (transition.finished && typeof transition.finished.then === 'function') {
+      transition.finished.then(clear, clear);
+    } else {
+      clear();
+    }
+
+    if (transition.updateCallbackDone) await transition.updateCallbackDone;
   }
 
   /**
@@ -449,6 +551,9 @@ export function createRouter(options = {}) {
    */
   function start() {
     window.addEventListener('popstate', handlePopState);
+
+    const initialIndex = window.history?.state?.__pulseIdx;
+    if (typeof initialIndex === 'number') historyIndex = initialIndex;
 
     // Initial route
     const query = parseQuery(window.location.search);
@@ -531,8 +636,8 @@ export function createRouter(options = {}) {
         oldView._pulseAbortLazyLoad();
       }
 
-      // Issue #66: CSS transition on leave
-      if (transitionConfig && oldView.classList) {
+      // Issue #66: CSS transition on leave (the view transition animates otherwise)
+      if (transitionConfig && !renderingInViewTransition && oldView.classList) {
         oldView.classList.add(transitionConfig.leaveClass);
         requestAnimationFrame(() => {
           oldView.classList.add(transitionConfig.leaveActiveClass);
@@ -555,8 +660,8 @@ export function createRouter(options = {}) {
       container.appendChild(view);
       currentView = view;
 
-      // Issue #66: CSS transition on enter
-      if (transitionConfig && view.classList) {
+      // Issue #66: CSS transition on enter (the view transition animates otherwise)
+      if (transitionConfig && !renderingInViewTransition && view.classList) {
         view.classList.add(transitionConfig.enterClass);
         requestAnimationFrame(() => {
           view.classList.add(transitionConfig.enterActiveClass);
@@ -645,7 +750,7 @@ export function createRouter(options = {}) {
             // Async component
             isLoading.set(true);
             routeError.set(null);
-            result
+            const render = result
               .then(component => {
                 isLoading.set(false);
                 let view = typeof component === 'function' ? component(ctx) : component;
@@ -669,6 +774,10 @@ export function createRouter(options = {}) {
                 isLoading.set(false);
                 handleError(error);
               });
+            pendingRender = render;
+            render.finally(() => {
+              if (pendingRender === render) pendingRender = null;
+            });
           }
         }
       }
@@ -872,6 +981,8 @@ export function createRouter(options = {}) {
     meta: currentMeta,
     loading: isLoading,
     error: routeError,
+    // Current ViewTransition object while one runs, else null
+    viewTransition: activeViewTransition,
 
     // Navigation methods
     navigate,
@@ -957,4 +1068,28 @@ export function onAfterEnter(callback) {
     return () => {};
   }
   return _activeRouter.onAfterEnter(callback);
+}
+
+/**
+ * Name an element for the View Transitions API (`view-transition-name`), so it
+ * morphs between routes (shared element transition: list thumbnail -> detail).
+ * Accepts a reactive name (pulse or function); null/empty removes the name.
+ * @param {HTMLElement} element
+ * @param {string|null|import('../pulse.js').Pulse<string|null>|function(): (string|null)} name
+ * @returns {HTMLElement} The element
+ * @example
+ * img(viewTransitionName(el('img'), `photo-${photo.id}`));
+ */
+export function viewTransitionName(element, name) {
+  const apply = value => {
+    if (element && element.style) element.style.viewTransitionName = value ? String(value) : '';
+  };
+  if (typeof name === 'function') {
+    effect(() => apply(name()));
+  } else if (name && typeof name.get === 'function') {
+    effect(() => apply(name.get()));
+  } else {
+    apply(name);
+  }
+  return element;
 }

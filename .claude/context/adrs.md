@@ -38,7 +38,7 @@ Each lot is shippable on its own (code, node:test tests, .d.ts, export map, docs
 |-----|-------|--------------|--------|
 | 1 | Universal signal interop | `runtime/interop.js`: Observable (`Symbol.observable`, RxJS), Svelte store contract, async iterators, DOM events, TC39 `Signal` (feature-detected); protocol methods on `Pulse` | Done |
 | 2 | Async UI | `createResource`, `Suspense` boundaries, transitions (`startTransition`), SSR-aware | Done |
-| 3 | Native animated navigation | Router integration of the View Transitions API, with reduced-motion fallback | Planned |
+| 3 | Native animated navigation | Router integration of the View Transitions API, with reduced-motion fallback | Done |
 | 4 | Local-first state | Cross-tab sync (BroadcastChannel), offline queue, optimistic mutations with rollback | Planned |
 | 5 | Web Components output | `@element` in .pulse compiles to a custom element (props/attributes, events, shadow DOM styles) | Planned |
 | 6 | Template-cloning compiler | Static subtrees emitted as `<template>` + `cloneNode`, fine-grained bindings only on dynamic parts | Planned |

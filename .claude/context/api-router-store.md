@@ -143,6 +143,32 @@ const nav = el('nav', [
 ]);
 ```
 
+#### View Transitions (native animated navigation)
+
+```javascript
+import { createRouter, viewTransitionName } from 'pulse-js-framework/runtime/router';
+
+const router = createRouter({
+  routes,
+  viewTransitions: true,  // or { types: ({ to, from, direction }) => ['slide'], respectReducedMotion: true }
+});
+// Each navigation (navigate, link, back/forward) runs in document.startViewTransition():
+// - transition type 'pulse-forward' | 'pulse-back' | 'pulse-replace' (+ custom types),
+//   also set as <html data-pulse-navigation="forward|back|replace"> for CSS
+// - the update waits for async route components before the new view is captured
+// - skipped: unsupported browser, prefers-reduced-motion (unless respectReducedMotion: false),
+//   route meta { viewTransition: false }, navigate(path, { viewTransition: false })
+// - CSS class transitions (`transition` option) are skipped during a view transition
+router.viewTransition.get();  // running ViewTransition or null
+
+// Shared element morph (thumbnail -> detail): same name on both pages
+viewTransitionName(el('img.thumb'), `photo-${id}`);   // name may be a pulse or function
+```
+
+```css
+html:active-view-transition-type(pulse-back) { /* or [data-pulse-navigation=back] */ }
+```
+
 ### Store (runtime/store.js)
 
 ```javascript

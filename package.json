@@ -334,6 +334,7 @@
     "test:release-deep-coverage": "node --experimental-test-module-mocks --test test/release-deep-coverage.test.js",
     "test:rollup-plugin": "node test/rollup-plugin.test.js",
     "test:router": "node test/router.test.js",
+    "test:router-view-transitions": "node --test test/router-view-transitions.test.js",
     "test:router-psc": "node --test test/router-psc-integration.test.js",
     "test:router-psc-integration": "node test/router-psc-integration.test.js",
     "test:scaffold": "node test/scaffold.test.js",

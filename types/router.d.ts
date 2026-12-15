@@ -120,6 +120,35 @@ export interface RouterOptions {
   scrollBehavior?: ScrollBehaviorFn;
   /** Middleware functions */
   middleware?: MiddlewareFn[];
+  /** CSS class-based route transitions */
+  transition?: RouteTransitionConfig | null;
+  /**
+   * Run navigations in document.startViewTransition() where supported.
+   * Each transition gets the type `pulse-forward`, `pulse-back` or
+   * `pulse-replace` (also set as `data-pulse-navigation` on <html>).
+   */
+  viewTransitions?: boolean | ViewTransitionsConfig;
+}
+
+/** CSS class-based route transition config */
+export interface RouteTransitionConfig {
+  enterClass?: string;
+  enterActiveClass?: string;
+  leaveClass?: string;
+  leaveActiveClass?: string;
+  /** Duration in ms (capped at 10000) */
+  duration?: number;
+}
+
+/** Direction of a navigation, as seen by view transitions */
+export type NavigationDirection = 'forward' | 'back' | 'replace';
+
+/** View Transitions API config */
+export interface ViewTransitionsConfig {
+  /** Extra transition types, added after the direction type */
+  types?: string[] | ((context: { to: NavigationTarget; from: NavigationTarget; direction: NavigationDirection }) => string[]);
+  /** Skip view transitions when the user prefers reduced motion (default true) */
+  respectReducedMotion?: boolean;
 }
 
 /** Navigation options */
@@ -127,6 +156,8 @@ export interface NavigateOptions {
   replace?: boolean;
   query?: Record<string, string | number>;
   state?: unknown;
+  /** Set false to skip the view transition for this navigation */
+  viewTransition?: boolean;
 }
 
 /** Route context passed to route handlers */
@@ -169,6 +200,9 @@ export interface Router {
 
   /** Loading state for async components (reactive) */
   loading: Pulse<boolean>;
+
+  /** ViewTransition object while a view transition runs, else null (reactive) */
+  viewTransition: Pulse<ViewTransition | null>;
 
   /**
    * Navigate to path
@@ -250,6 +284,15 @@ export interface Router {
  * Create router instance
  */
 export declare function createRouter(options?: RouterOptions): Router;
+
+/**
+ * Name an element for view transitions (`view-transition-name`) so it morphs
+ * between routes. Accepts a reactive name; null or '' removes it.
+ */
+export declare function viewTransitionName<E extends Element>(
+  element: E,
+  name: string | null | Pulse<string | null> | (() => string | null)
+): E;
 
 /**
  * Quick router setup (creates, starts, and mounts)

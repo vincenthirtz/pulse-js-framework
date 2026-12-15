@@ -100,6 +100,9 @@ export {
   RouteDefinition,
   Routes,
   RouterOptions,
+  RouteTransitionConfig,
+  ViewTransitionsConfig,
+  NavigationDirection,
   NavigateOptions,
   LinkOptions,
   MatchedRoute,
@@ -112,7 +115,8 @@ export {
   createRouter,
   simpleRouter,
   lazy,
-  preload
+  preload,
+  viewTransitionName
 } from './router.js';
 
 // Store

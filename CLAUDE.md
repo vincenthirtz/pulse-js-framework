@@ -284,7 +284,7 @@ Detailed API documentation is in `.claude/context/`. These are **never loaded au
 | File | Topics | Load when... |
 |------|--------|-------------|
 | `api-core.md` | pulse, effect, computed, batch, watch, createState, memo, fromPromise, interop (Observable, stores, async iterables, events, TC39 signals), el, mount, bind, list, when, match, show, model | Working on reactivity or DOM |
-| `api-router-store.md` | createRouter, lazy, preload, middleware, createStore, createActions, Context API | Working on routing, state management, or context |
+| `api-router-store.md` | createRouter, lazy, preload, middleware, view transitions, createStore, createActions, Context API | Working on routing, state management, or context |
 | `api-forms-async.md` | useForm, validators, useFileField, useFieldArray, useAsync, useResource, usePolling, createResource, Suspense, transitions | Working on forms, validation, or async patterns |
 | `api-realtime.md` | createHttp, HttpError, createWebSocket, createGraphQLClient, useQuery, useMutation | Working on HTTP, WebSocket, or GraphQL |
 | `api-ssr-server.md` | renderToString, hydrate, streaming SSR, Server Components, Server Actions, PSC wire format, security | Working on SSR, server components, or server actions |
