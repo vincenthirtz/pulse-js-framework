@@ -30,7 +30,10 @@ test/.tmp-server-utils-test
 test/fixtures/esbuild-test/
 test/fixtures/swc-test/
 test/types/exports.generated.ts
-benchmarks/results/
+# Local results; latest.json is published by the benchmarks workflow (docs site)
+benchmarks/results/*
+!benchmarks/results/.gitkeep
+!benchmarks/results/latest.json
 .commit-msg-*.tmp
 .release-notes-*.tmp.md
 
