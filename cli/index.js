@@ -54,7 +54,8 @@ const commands = {
   docs: runDocsCmd,
   release: runReleaseCmd,
   'docs-test': runDocsTestCmd,
-  ssg: runSSGCmd
+  ssg: runSSGCmd,
+  mcp: runMcpCmd
 };
 
 // Command aliases for common typos
@@ -1214,6 +1215,14 @@ Examples:
   }
 
   await runScaffold(scaffoldArgs);
+}
+
+/**
+ * Start the MCP server for AI assistants
+ */
+async function runMcpCmd(args) {
+  const { runMcp } = await import('./mcp.js');
+  await runMcp(args);
 }
 
 /**

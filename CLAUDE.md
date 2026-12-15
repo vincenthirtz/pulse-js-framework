@@ -75,6 +75,10 @@ pulse scaffold layout <name>     # Generate layout component
 pulse docs --generate           # Generate API docs (Markdown)
 pulse docs --generate --format html   # Generate HTML docs
 pulse docs --generate --format json   # Generate JSON docs
+
+# AI tooling
+pulse mcp               # MCP server on stdio (compile, lint, format, scaffold, docs)
+npm run docs:llms       # Regenerate llms.txt / llms-full.txt after editing .claude/context
 ```
 
 ## Development Workflow

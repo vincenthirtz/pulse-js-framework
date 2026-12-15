@@ -351,6 +351,28 @@ Generates boilerplate code for common patterns:
     ]
   },
 
+  mcp: {
+    name: 'mcp',
+    summary: 'Start the MCP server for AI assistants',
+    usage: 'pulse mcp [options]',
+    description: `
+Starts a Model Context Protocol server on stdio, so AI coding assistants
+can use the Pulse version installed in your project:
+- pulse_compile, pulse_lint, pulse_format: check and tidy .pulse code
+- pulse_scaffold: starter files (nothing is written to disk)
+- pulse_docs_search, pulse_docs_topic, pulse_api: documentation and import paths
+
+Claude Code:  claude mcp add pulse -- npx pulse mcp
+Other clients: { "mcpServers": { "pulse": { "command": "npx", "args": ["pulse", "mcp"] } } }`,
+    options: [
+      { flag: '--list-tools', description: 'Print the tools and exit' }
+    ],
+    examples: [
+      { cmd: 'pulse mcp', desc: 'Serve MCP on stdin/stdout' },
+      { cmd: 'pulse mcp --list-tools', desc: 'List the tools' }
+    ]
+  },
+
   docs: {
     name: 'docs',
     summary: 'Generate API documentation',
@@ -551,6 +573,7 @@ function showGeneralHelp() {
     'Code Quality': ['compile', 'lint', 'format', 'analyze'],
     'Testing': ['test', 'doctor'],
     'Scaffolding': ['new', 'scaffold', 'docs'],
+    'AI Tooling': ['mcp'],
     'Release': ['release'],
     'Mobile': ['mobile'],
     'Information': ['version', 'help']

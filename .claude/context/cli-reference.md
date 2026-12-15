@@ -79,6 +79,30 @@ pulse docs --generate --format html      # HTML docs
 pulse docs --generate --format json      # JSON docs
 ```
 
+## AI Tooling (MCP)
+
+```bash
+pulse mcp                # MCP server on stdio for AI assistants
+pulse mcp --list-tools   # Print the tools and exit
+claude mcp add pulse -- npx pulse mcp   # Register it in Claude Code
+```
+
+Other clients: `{ "mcpServers": { "pulse": { "command": "npx", "args": ["pulse", "mcp"] } } }`.
+
+| Tool | Purpose |
+|------|---------|
+| `pulse_compile` | Compile .pulse source; errors with line:column |
+| `pulse_lint` | Lint diagnostics (`errorCount`, `diagnostics`) |
+| `pulse_format` | Format .pulse source (`indentSize`) |
+| `pulse_scaffold` | Starter file content and path (component, page, layout, store, hook, service, context, test); writes nothing |
+| `pulse_docs_search` | Ranked documentation sections for a query |
+| `pulse_docs_topic` | A whole topic, or the topic list |
+| `pulse_api` | Import paths of an export and the docs that mention it |
+
+Resources: `pulse://docs/llms-full.txt` and `pulse://docs/<topic>`. Prompt: `pulse-component`. Protocol revisions 2024-11-05 to 2025-11-25; only JSON-RPC goes to stdout (console output is sent to stderr).
+
+`llms.txt` / `llms-full.txt` (https://llmstxt.org) are generated from `.claude/context` by `npm run docs:llms` (package root, shipped on npm, and `docs/`, served at https://pulse-js.fr/llms.txt). `test/mcp.test.js` fails when they are stale.
+
 ## Diagnostics
 
 ```bash

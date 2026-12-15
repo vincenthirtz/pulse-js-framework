@@ -31,6 +31,7 @@ const testGroups = {
     'test:element',
     'test:static-templates',
     'test:islands',
+    'test:mcp',
   ],
   dom: [
     'test:dom',

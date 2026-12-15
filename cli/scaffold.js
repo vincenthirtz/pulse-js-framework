@@ -11,7 +11,7 @@ import { parseArgs } from './utils/file-utils.js';
 /**
  * Scaffold types and their templates
  */
-const SCAFFOLD_TYPES = {
+export const SCAFFOLD_TYPES = {
   component: {
     description: 'Pulse component (.pulse file)',
     defaultDir: 'src/components',
@@ -261,6 +261,7 @@ style {
 function generateStoreTemplate(name, options = {}) {
   const pascalName = toCase(name, 'pascal');
   const camelName = toCase(name, 'camel');
+  const kebabName = toCase(name, 'kebab');
 
   return `/**
  * ${pascalName} Store
@@ -916,6 +917,32 @@ style {
 }
 
 /**
+ * Generate a scaffold file without writing it.
+ * @param {string} type - One of SCAFFOLD_TYPES
+ * @param {string} name - Name of the component, store, hook...
+ * @param {Object} [options]
+ * @param {string} [options.dir] - Output directory (default: the type's)
+ * @param {boolean} [options.withState=true]
+ * @param {boolean} [options.withStyle=true]
+ * @param {boolean} [options.withProps=false]
+ * @returns {{ type: string, path: string, content: string }} Path relative to the project root
+ */
+export function generateScaffold(type, name, options = {}) {
+  if (!Object.prototype.hasOwnProperty.call(SCAFFOLD_TYPES, type)) {
+    throw new Error(`Unknown scaffold type: ${type}`);
+  }
+  const scaffoldType = SCAFFOLD_TYPES[type];
+  const dir = options.dir || scaffoldType.defaultDir;
+  const fileName = toCase(name, type === 'component' || type === 'page' || type === 'layout' ? 'pascal' : 'camel');
+  const content = scaffoldType.template(name, {
+    withState: options.withState !== false,
+    withStyle: options.withStyle !== false,
+    withProps: options.withProps || false
+  });
+  return { type, path: `${dir}/${fileName}${scaffoldType.extension}`.replace(/\\/g, '/'), content };
+}
+
+/**
  * Main scaffold command handler
  */
 export async function runScaffold(args) {
@@ -953,16 +980,16 @@ export async function runScaffold(args) {
   // Determine output directory
   const dir = options.dir || options.d || scaffoldType.defaultDir;
 
-  // Determine file name
-  const fileName = toCase(name, type === 'component' || type === 'page' || type === 'layout' ? 'pascal' : 'camel');
-  const fullPath = join(process.cwd(), dir, fileName + scaffoldType.extension);
-
   // Generate content
-  const content = scaffoldType.template(name, {
+  const file = generateScaffold(type, name, {
+    dir,
     withState: options.state !== false,
     withStyle: options.style !== false,
     withProps: options.props || false
   });
+  const fileName = toCase(name, type === 'component' || type === 'page' || type === 'layout' ? 'pascal' : 'camel');
+  const fullPath = join(process.cwd(), file.path);
+  const content = file.content;
 
   // Create directory if needed
   const outputDir = dirname(fullPath);

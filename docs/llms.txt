@@ -1,0 +1,48 @@
+# Pulse
+
+> Lightweight, zero-dependency reactive JavaScript framework: signal-based reactivity (pulses), declarative DOM with CSS selector syntax, a .pulse single-file component DSL compiled to JavaScript, SSR with islands, and built-in accessibility.
+
+Key facts for writing Pulse code:
+
+- Plain JavaScript ES modules (TypeScript declarations included); no virtual DOM, no runtime dependencies.
+- Import from `pulse-js-framework/runtime` (core) or a module path such as `pulse-js-framework/runtime/router`.
+- Reactivity: `const count = pulse(0)`; `count.get()` reads and tracks, `count.peek()` reads without tracking, `count.set(v)` / `count.update(fn)` write. `effect(fn)` re-runs when what it read changes, `computed(fn)` derives, `batch(fn)` groups writes.
+- DOM: `el('button.primary[type=submit]', { onclick: save }, 'Save')` builds elements from CSS selectors; the optional attributes object comes first. Functions as children or attribute values are reactive: `` el('p', () => `Count: ${count.get()}`) ``. `list(items, render, key)`, `when(cond, then, else)`, `model(input, pulse)`, `mount('#app', node)`.
+- .pulse files: `@page Name`, `import X from './X.pulse'`, `props { }`, `state { }`, `actions { }`, `view { }`, `style { }` (scoped). In views: `button @click(count++) "Count: {count}"`, `@if (cond) { } @else { }`, `@for (item of items) key(item.id) { }`, `Child(prop=value)`, `slot "name"`, `@island(visible)`.
+- Accessibility is automatic (`el('dialog')` gets `role` and `aria-modal`); `pulse lint` checks a11y rules.
+- AI tooling: `npx pulse mcp` starts an MCP server (compile, lint, format, scaffold, docs search, API lookup).
+
+## Start here
+
+- [Getting started](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/getting-started.md): Install, first app, testing tutorial
+- [.pulse DSL](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/dsl-reference.md): Single-file component syntax: blocks, directives, slots, islands, Web Components
+- [Import paths](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/export-map.md): Every module and the path it is imported from
+
+## API
+
+- [Core: reactivity and DOM](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/api-core.md): pulse, effect, computed, batch, interop, el, mount, list, when, model, staticNode
+- [Router, store and context](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/api-router-store.md): createRouter, lazy, guards, view transitions, createStore, createContext
+- [Forms and async](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/api-forms-async.md): useForm, validators, useAsync, useResource, createResource, Suspense, transitions
+- [HTTP, WebSocket and GraphQL](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/api-realtime.md): createHttp, createWebSocket, createGraphQLClient, useQuery
+- [SSR, islands and server components](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/api-ssr-server.md): renderToString, hydrate, hydrateIslands, streaming, Server Components, Server Actions
+- [Animation, persistence, SSE and local-first](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/api-animation-persistence-sse.md): animate, withPersistence, createSSE, syncTabs, createOfflineQueue, optimistic
+- [Accessibility and devtools](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/api-a11y-devtools.md): announce, trapFocus, ARIA widgets, validateA11y, time-travel devtools
+- [Utilities and errors](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/api-utils.md): escapeHtml, sanitizeUrl, Logger, LRUCache, DOM adapters, errors, HMR, lite build
+
+## Guides
+
+- [Security](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/security.md): XSS prevention, URL and CSS sanitization, safe attributes
+- [Performance](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/performance-algorithms.md): Batching, computed, keyed lists (LIS), static subtree cloning
+- [Error codes](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/error-reference.md): Compiler, runtime, lint, a11y and form error codes
+
+## Tooling
+
+- [CLI](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/cli-reference.md): pulse create, dev, build, lint, format, scaffold, mcp and their flags
+- [Build tools](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/build-tools.md): Vite, Webpack, Rollup, ESBuild, Parcel and SWC plugins
+- [CSS preprocessors](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/css-preprocessors.md): SASS/SCSS, LESS and Stylus in style blocks
+- [Mobile](https://raw.githubusercontent.com/vincenthirtz/pulse-js-framework/main/.claude/context/mobile-native.md): Android/iOS apps through the native bridge
+
+## Optional
+
+- [Full documentation in one file](https://pulse-js.fr/llms-full.txt): every topic above, concatenated
+- [Documentation site](https://pulse-js.fr/): guides and interactive examples

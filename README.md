@@ -21,6 +21,7 @@ No build. No dependencies. Just JavaScript.
 - **Mobile Apps** - Build native Android & iOS apps (zero dependencies)
 - **TypeScript Support** - Full type definitions for IDE autocomplete
 - **DevTools** - Time-travel debugging, dependency graph visualization
+- **AI-Native** - `pulse mcp` MCP server for coding assistants, and `llms.txt` documentation
 
 ## Installation
 
@@ -208,6 +209,10 @@ pulse scaffold layout <name>     # Generate layout component
 pulse docs --generate            # Generate API docs (Markdown)
 pulse docs --generate -f html    # Generate HTML docs
 pulse docs --generate -f json    # Generate JSON docs
+
+# AI assistants (Model Context Protocol)
+pulse mcp                        # MCP server: compile, lint, format, scaffold, docs
+claude mcp add pulse -- npx pulse mcp
 ```
 
 See [CLI documentation](docs/cli.md) for full command reference.
