@@ -7,7 +7,6 @@
  * @module runtime/router/psc-integration
  */
 
-import { reconstructPSCTree } from '../server-components/index.js';
 
 // ============================================================
 // PSC Cache (LRU)

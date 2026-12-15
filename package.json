@@ -285,6 +285,8 @@
     "analyze": "node cli/index.js analyze",
     "bench": "node benchmarks/index.js",
     "bench:json": "node benchmarks/index.js --json",
+    "bench:compare": "node benchmarks/compare/reactivity.js",
+    "size": "node scripts/size-budget.js",
     "build:netlify": "node scripts/build-netlify.js",
     "clean": "rm -rf dist",
     "docs": "node cli/index.js dev docs",
@@ -398,6 +400,7 @@
     "test:islands": "node --test test/islands.test.js",
     "test:mcp": "node --test test/mcp.test.js",
     "test:runtime-index-exports": "node --test test/runtime-index-exports.test.js",
+    "test:perf-budgets": "node --test test/perf-budgets.test.js",
     "test:pulse": "node test/pulse.test.js",
     "test:release-deep-coverage": "node --experimental-test-module-mocks --test test/release-deep-coverage.test.js",
     "test:rollup-plugin": "node test/rollup-plugin.test.js",
@@ -489,6 +492,10 @@
     "node": ">=20.0.0"
   },
   "devDependencies": {
+    "@preact/signals-core": "1.15.0",
+    "@vue/reactivity": "3.5.47",
+    "alien-signals": "3.2.1",
+    "esbuild": "0.28.2",
     "signal-polyfill": "0.2.3",
     "typescript": "7.0.2"
   }

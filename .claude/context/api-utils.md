@@ -81,7 +81,7 @@ hmr.dispose(() => {
 
 ### Lite Build (runtime/lite.js)
 
-Minimal bundle (~5KB gzipped) with core reactivity and DOM helpers only. Use for simple apps that don't need router, store, or advanced features.
+Smaller bundle (about 11.6 KB gzipped, measured by `npm run size`) with core reactivity and DOM helpers only. Use for simple apps that don't need router, store, or advanced features.
 
 ```javascript
 import {

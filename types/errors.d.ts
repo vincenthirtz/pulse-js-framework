@@ -517,6 +517,25 @@ export declare function createErrorMessage(options: ErrorMessageOptions): string
 // ============================================================================
 
 /**
+ * Same as Errors.computedSet, importable alone (no Errors object in the bundle).
+ * @param name - Name of the computed, if any
+ */
+export declare function computedSetError(name?: string | null): ReactivityError;
+
+/**
+ * Same as Errors.circularDependency, importable alone.
+ * @param effectIds - Effects that ran the most during the looping flush
+ * @param pending - Effects still queued when the loop was detected
+ */
+export declare function circularDependencyError(effectIds: string[], pending: string[]): ReactivityError;
+
+/**
+ * Same as Errors.mountNotFound, importable alone.
+ * @param selector - The selector that matched no element
+ */
+export declare function mountNotFoundError(selector: string): DOMError;
+
+/**
  * Error creators for common scenarios with good developer experience.
  * Each method returns a properly typed error instance with contextual
  * messages, suggestions, and documentation links.

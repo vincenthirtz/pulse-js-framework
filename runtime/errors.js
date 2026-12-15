@@ -442,6 +442,15 @@ export function getDocsUrl(code) {
 /**
  * Common error suggestions based on error patterns
  */
+// Used by the reactivity core: standalone so that bundling pulse() does not
+// pull in every suggestion and error creator
+const suggestComputedSet = (name) =>
+  `Use a regular pulse() if you need to set values directly, or modify the source pulse(s) that '${name || 'this computed'}' depends on.`;
+const suggestMountNotFound = (selector) =>
+  `Ensure "${selector}" exists in the DOM. Use DOMContentLoaded or place script at end of <body>.`;
+const suggestCircularDependency = () =>
+  `Check for effects that modify their own dependencies. Consider using batch() to group updates.`;
+
 export const SUGGESTIONS = {
   // Compiler
   'undefined-variable': (name) =>
@@ -460,16 +469,13 @@ export const SUGGESTIONS = {
     `The ${blockName} block is empty. Add content or remove the block.`,
 
   // Reactivity
-  'computed-set': (name) =>
-    `Use a regular pulse() if you need to set values directly, or modify the source pulse(s) that '${name || 'this computed'}' depends on.`,
-  'circular-dependency': () =>
-    `Check for effects that modify their own dependencies. Consider using batch() to group updates.`,
+  'computed-set': suggestComputedSet,
+  'circular-dependency': suggestCircularDependency,
   'effect-cleanup': () =>
     `Return a cleanup function from your effect: effect(() => { ... return () => cleanup(); })`,
 
   // DOM
-  'mount-not-found': (selector) =>
-    `Ensure "${selector}" exists in the DOM. Use DOMContentLoaded or place script at end of <body>.`,
+  'mount-not-found': suggestMountNotFound,
   'invalid-selector': (selector) =>
     `"${selector}" is not a valid CSS selector. Use tag.class#id[attr] format.`,
   'list-needs-key': () =>
@@ -567,57 +573,79 @@ export function createErrorMessage({ code, message, context, suggestion, details
 // ============================================================================
 
 /**
+ * Cannot set a computed value (also Errors.computedSet).
+ * @param {string|null} name - Name of the computed
+ * @returns {ReactivityError}
+ */
+export function computedSetError(name) {
+  return new ReactivityError(
+    createErrorMessage({
+      code: 'COMPUTED_SET',
+      message: `Cannot set computed value${name ? ` '${name}'` : ''}.`,
+      context: 'Computed values are derived from other pulses and update automatically.',
+      suggestion: suggestComputedSet(name)
+    }),
+    { code: 'COMPUTED_SET' }
+  );
+}
+
+/**
+ * Infinite loop in reactive effects (also Errors.circularDependency).
+ * @param {string[]} effectIds - Most active effects
+ * @param {string[]} pending - Effects still pending
+ * @returns {ReactivityError}
+ */
+export function circularDependencyError(effectIds, pending) {
+  return new ReactivityError(
+    createErrorMessage({
+      code: 'CIRCULAR_DEPENDENCY',
+      message: 'Infinite loop detected in reactive effects.',
+      context: 'An effect is repeatedly triggering itself or other effects.',
+      details: {
+        'Most active effects': effectIds.slice(0, 5).join(', '),
+        'Still pending': pending.slice(0, 5).join(', ') || 'none'
+      },
+      suggestion: suggestCircularDependency()
+    }),
+    { code: 'CIRCULAR_DEPENDENCY' }
+  );
+}
+
+/**
+ * Mount target not found (also Errors.mountNotFound).
+ * @param {string} selector
+ * @returns {DOMError}
+ */
+export function mountNotFoundError(selector) {
+  return new DOMError(
+    createErrorMessage({
+      code: 'MOUNT_ERROR',
+      message: `Mount target not found: "${selector}"`,
+      context: 'The element must exist in the DOM before mounting.',
+      suggestion: suggestMountNotFound(selector)
+    }),
+    { code: 'MOUNT_ERROR' }
+  );
+}
+
+/**
  * Error creators for common scenarios with good DX
  */
 export const Errors = {
   /**
    * Cannot set computed value
    */
-  computedSet(name) {
-    return new ReactivityError(
-      createErrorMessage({
-        code: 'COMPUTED_SET',
-        message: `Cannot set computed value${name ? ` '${name}'` : ''}.`,
-        context: 'Computed values are derived from other pulses and update automatically.',
-        suggestion: SUGGESTIONS['computed-set'](name)
-      }),
-      { code: 'COMPUTED_SET' }
-    );
-  },
+  computedSet: computedSetError,
 
   /**
    * Circular dependency in effects
    */
-  circularDependency(effectIds, pending) {
-    return new ReactivityError(
-      createErrorMessage({
-        code: 'CIRCULAR_DEPENDENCY',
-        message: 'Infinite loop detected in reactive effects.',
-        context: 'An effect is repeatedly triggering itself or other effects.',
-        details: {
-          'Most active effects': effectIds.slice(0, 5).join(', '),
-          'Still pending': pending.slice(0, 5).join(', ') || 'none'
-        },
-        suggestion: SUGGESTIONS['circular-dependency']()
-      }),
-      { code: 'CIRCULAR_DEPENDENCY' }
-    );
-  },
+  circularDependency: circularDependencyError,
 
   /**
    * Mount target not found
    */
-  mountNotFound(selector) {
-    return new DOMError(
-      createErrorMessage({
-        code: 'MOUNT_ERROR',
-        message: `Mount target not found: "${selector}"`,
-        context: 'The element must exist in the DOM before mounting.',
-        suggestion: SUGGESTIONS['mount-not-found'](selector)
-      }),
-      { code: 'MOUNT_ERROR' }
-    );
-  },
+  mountNotFound: mountNotFoundError,
 
   /**
    * List missing key function

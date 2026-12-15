@@ -2,7 +2,7 @@
  * Pulse Framework - Lite Build
  * @module pulse-js-framework/runtime/lite
  *
- * Minimal bundle (~5KB gzipped) with core reactivity and DOM helpers.
+ * Smaller bundle (about 11.6 KB gzipped, see `npm run size`) with core reactivity and DOM helpers.
  * Use this for simple apps that don't need router or store.
  *
  * @example

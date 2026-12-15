@@ -77,6 +77,21 @@ jobs:
             node benchmarks/index.js 2>/dev/null
           fi
 
+      # Informational: times vary between runners, the deterministic work and
+      # size budgets are enforced by the test suite (test/perf-budgets.test.js)
+      - name: Compare with other signal libraries
+        continue-on-error: true
+        run: |
+          {
+            echo "## Signal libraries comparison"
+            echo ""
+            node benchmarks/compare/reactivity.js
+            echo ""
+            echo "## Bundle sizes"
+            echo ""
+            node scripts/size-budget.js --compare
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Generate summary
         run: |
           echo "## Performance Benchmarks" >> "$GITHUB_STEP_SUMMARY"

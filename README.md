@@ -410,6 +410,26 @@ hydrate('#app', () => App(), {
 });
 ```
 
+## Performance
+
+Measured, not claimed: [benchmarks/COMPARISON.md](benchmarks/COMPARISON.md) compares
+Pulse with Preact Signals, alien-signals and Vue reactivity on the same scenarios,
+after checking that each library does the expected work (glitch-free diamonds,
+one run per batch, no rerun for inactive dependencies).
+
+| | Gzip |
+|---|---:|
+| Reactivity (`pulse`, `computed`, `effect`, `batch`) | 4.7 KB |
+| Hello world (`pulse`, `el`, `mount`) | 11.0 KB |
+| Lite build | 11.6 KB |
+| Islands client (`hydrateIslands`) | 2.3 KB |
+| Full runtime | 69.9 KB |
+
+Pulse is correct in every scenario but not the fastest: smaller signal libraries
+run them 1.5 to 6 times faster. CI enforces what it can measure reliably: the
+size budgets (`npm run size`, benchmarks/size-budget.json) and the amount of
+work (test/perf-budgets.test.js). Run `npm run bench:compare` on your machine.
+
 ## Documentation
 
 - [API Reference](docs/api.md) - Complete API documentation

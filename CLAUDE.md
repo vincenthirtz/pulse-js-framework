@@ -380,7 +380,7 @@ import { toObservable, fromEvent, toStore, fromSignal } from 'pulse-js-framework
 import { createResource, Suspense, startTransition } from 'pulse-js-framework/runtime/suspense';
 import { compile } from 'pulse-js-framework/compiler';
 
-// Lite build (~5KB)
+// Lite build (about 11.6 KB gzipped; reactivity alone is about 4.7 KB)
 import { pulse, effect, computed, el, mount } from 'pulse-js-framework/runtime/lite';
 
 // Build tools

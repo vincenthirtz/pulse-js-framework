@@ -8,7 +8,7 @@
 import { pulse, onCleanup } from './pulse.js';
 import { loggers } from './logger.js';
 import { getAdapter } from './dom-adapter.js';
-import { Errors } from './errors.js';
+import { mountNotFoundError } from './errors.js';
 import { resolveSelector } from './dom-selector.js';
 
 const log = loggers.dom;
@@ -93,7 +93,7 @@ export function mount(target, element) {
   const dom = getAdapter();
   const { element: resolved, selector } = resolveSelector(target, 'mount');
   if (!resolved) {
-    throw Errors.mountNotFound(selector);
+    throw mountNotFoundError(selector);
   }
   dom.appendChild(resolved, element);
   return () => {

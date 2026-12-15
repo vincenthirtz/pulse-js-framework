@@ -19,7 +19,7 @@
  */
 
 import { loggers } from './logger.js';
-import { Errors } from './errors.js';
+import { computedSetError, circularDependencyError } from './errors.js';
 import { DANGEROUS_KEYS } from './security.js';
 
 const log = loggers.pulse;
@@ -491,11 +491,11 @@ export class Pulse {
     }
     const current = activeContext.currentEffect;
     if (current) {
-      // Optimization (#58): Skip redundant Set.add() if already tracked in this cycle.
-      // When an effect re-runs, generation increments and dependencies are cleared,
-      // so _generation won't match and we'll re-track. Within the same cycle,
-      // dependencies.has() avoids duplicate additions for repeated reads.
-      if (current._generation !== activeContext.generation || !current.dependencies.has(this)) {
+      // Each run starts with an empty dependency set: a repeated read is a no-op,
+      // and a pulse the previous run already read is still subscribed (the Set
+      // add below is then a no-op too), so a run reading the same pulses as the
+      // last one does no unsubscribe/resubscribe churn.
+      if (!current.dependencies.has(this)) {
         this.#subscribers.add(current);
         current.dependencies.add(this);
       }
@@ -809,7 +809,7 @@ function reportEffectLoop(ctx, candidates) {
     .map(e => e.id || 'unknown')
     .slice(0, 5);
 
-  const error = Errors.circularDependency(culprits, stillPending);
+  const error = circularDependencyError(culprits, stillPending);
 
   // Always use console.error directly to ensure visibility
   console.error(error.message);
@@ -1056,11 +1056,11 @@ export function computed(fn, options = {}) {
 
   // Override set to make it read-only
   p.set = () => {
-    throw Errors.computedSet(p._name || null);
+    throw computedSetError(p._name || null);
   };
 
   p.update = () => {
-    throw Errors.computedSet(p._name || null);
+    throw computedSetError(p._name || null);
   };
 
   // Add dispose method
@@ -1112,11 +1112,11 @@ export function effect(fn, options = {}) {
 }
 
 /**
- * Run an effect's registered cleanups and unsubscribe it from its dependencies.
+ * Run the cleanups an effect registered (returned by its last run).
  * @private
- * @param {EffectFn} effectFn - The effect to tear down
+ * @param {EffectFn} effectFn - The effect
  */
-function teardownEffect(effectFn) {
+function runEffectCleanups(effectFn) {
   if (effectFn.cleanups.length !== 0) {
     const cleanups = effectFn.cleanups;
     effectFn.cleanups = [];
@@ -1128,6 +1128,15 @@ function teardownEffect(effectFn) {
       }
     }
   }
+}
+
+/**
+ * Run an effect's registered cleanups and unsubscribe it from its dependencies.
+ * @private
+ * @param {EffectFn} effectFn - The effect to tear down
+ */
+function teardownEffect(effectFn) {
+  runEffectCleanups(effectFn);
 
   if (effectFn.dependencies.size !== 0) {
     for (const dep of effectFn.dependencies) {
@@ -1183,10 +1192,13 @@ function createEffect(fn, options, isComputed) {
     run: () => {
       if (effectFn.disposed) return;
 
-      // Run cleanups from the previous run and drop old dependencies
-      teardownEffect(effectFn);
+      // Run cleanups from the previous run, then track into a fresh set. The
+      // previous dependencies stay subscribed until the run ends: only those it
+      // did not read again are dropped (no churn for stable dependencies).
+      runEffectCleanups(effectFn);
+      const previous = effectFn.dependencies;
+      effectFn.dependencies = effectFn._spare;
 
-      // Stamp generation for dependency tracking optimization (#58)
       activeContext.generation++;
       effectFn._generation = activeContext.generation;
 
@@ -1204,11 +1216,20 @@ function createEffect(fn, options, isComputed) {
         handleEffectError(error, effectFn, 'execution');
       } finally {
         activeContext.currentEffect = prevEffect;
+        if (previous.size !== 0) {
+          const current = effectFn.dependencies;
+          for (const dep of previous) {
+            if (!current.has(dep)) dep._unsubscribe(effectFn);
+          }
+          previous.clear();
+        }
+        effectFn._spare = previous;
         // Disposed from inside its own run: release what this run acquired
         if (effectFn.disposed) teardownEffect(effectFn);
       }
     },
     dependencies: new Set(),
+    _spare: new Set(),
     cleanups: [],
     disposed: false,
     _computed: isComputed,

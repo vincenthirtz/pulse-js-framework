@@ -33,6 +33,7 @@ const testGroups = {
     'test:islands',
     'test:mcp',
     'test:runtime-index-exports',
+    'test:perf-budgets',
   ],
   dom: [
     'test:dom',

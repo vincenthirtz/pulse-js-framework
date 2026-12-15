@@ -17,7 +17,7 @@
 | 0011 | CSS Selector DOM Creation | Accepted | `el('div.container#main[data-x=1]')` parses selector into DOM elements. LRU cache (500 entries). ~2KB overhead. | `runtime/dom.js` |
 | 0012 | Optional CSS Preprocessors | Accepted | Auto-detect SASS/LESS/Stylus in style blocks. Priority: SASS > LESS > Stylus. Falls back to plain CSS. | `compiler/preprocessor.js` |
 | 0013 | Custom Error Hierarchy | Accepted | `CompileError` (Lexer/Parser/Transform), `RuntimeError` (Reactivity/DOM/Store/Router), `CLIError` (Config). All have code, suggestion, location. | `runtime/errors.js` |
-| 0014 | v3.0 "Revolution" Plan | Proposed | 10 independent lots, each shipped with tests, declarations and docs: universal signal interop, Suspense/resources, View Transitions routing, local-first store, Web Components output, template-cloning compiler, islands, AI-native tooling (MCP), complete types, public benchmarks and budgets. | See Milestone v3.0 |
+| 0014 | v3.0 "Revolution" Plan | Accepted | 10 independent lots, each shipped with tests, declarations and docs: universal signal interop, Suspense/resources, View Transitions routing, local-first store, Web Components output, template-cloning compiler, islands, AI-native tooling (MCP), complete types, public benchmarks and budgets. | See Milestone v3.0 |
 
 ## Milestone Plans
 
@@ -45,7 +45,7 @@ Each lot is shippable on its own (code, node:test tests, .d.ts, export map, docs
 | 7 | Islands | `@island` with hydration strategies (load, idle, visible, media); zero JS for static parts | Done (`runtime/islands.js`, `@island` directive) |
 | 8 | AI-native tooling | `pulse mcp` (MCP stdio server: compile, lint, docs, scaffold) and generated `llms.txt` | Done (`cli/mcp.js`, `scripts/gen-llms.js`) |
 | 9 | Complete types | Close the 557 known gaps in test/types/export-gaps.json, declarations for untyped entry points | Done (0 gaps, every entry point typed, reverse check of declared values) |
-| 10 | Proof | Public comparative benchmarks, bundle size and perf budgets enforced in CI | Planned |
+| 10 | Proof | Public comparative benchmarks, bundle size and perf budgets enforced in CI | Done (`benchmarks/COMPARISON.md`, `npm run size`, test/perf-budgets.test.js) |
 
 ## Foundational Principles
 

@@ -538,7 +538,7 @@ import pulseServerComponents from 'pulse-js-framework/vite/server-components';  
 import { addServerComponentsSupport } from 'pulse-js-framework/webpack/server-components';  // Webpack
 import rollupServerComponents from 'pulse-js-framework/rollup/server-components';  // Rollup
 
-// Lite build (minimal bundle ~5KB)
+// Lite build (about 11.6 KB gzipped)
 import { pulse, effect, computed, el, mount, list, when } from 'pulse-js-framework/runtime/lite';
 
 // Logger
@@ -4030,7 +4030,7 @@ hmr.dispose(() => {
 
 ### Lite Build (runtime/lite.js)
 
-Minimal bundle (~5KB gzipped) with core reactivity and DOM helpers only. Use for simple apps that don't need router, store, or advanced features.
+Smaller bundle (about 11.6 KB gzipped, measured by `npm run size`) with core reactivity and DOM helpers only. Use for simple apps that don't need router, store, or advanced features.
 
 ```javascript
 import {
@@ -4700,6 +4700,18 @@ function render() { return el('main', _static0(), el('h2', text(() => `Hi ${name
 - Output HTML is identical with and without cloning (tested via renderToString).
 
 ## Internal Algorithms
+
+### Measuring (benchmarks, budgets)
+
+- `npm run size` (scripts/size-budget.js): bundles each entry with esbuild (minified, tree shaken) and fails when a gzip size exceeds benchmarks/size-budget.json. `--compare` adds Preact Signals, Vue reactivity and alien-signals, `--json` prints JSON.
+- `npm run bench:compare` (benchmarks/compare/reactivity.js): runs the same scenarios (create, fan-out, deep chain, diamond, batch, dynamic dependencies) on Pulse and on the other libraries, after checking each library's effect runs, computed evaluations and observed values. `--write` regenerates benchmarks/COMPARISON.md.
+- test/perf-budgets.test.js: the same checks with small sizes, plus the size budgets, in the test suite. Times are never asserted.
+
+Raise a budget only with a reason in the commit message: it is the size of what users ship.
+
+### Effect re-runs keep stable dependencies
+
+An effect run tracks into a fresh dependency set while the previous set stays subscribed; at the end of the run, only the pulses it did not read again are unsubscribed. A run reading the same pulses as the last one does no Set delete/add churn on the pulses' subscriber sets. Cleanups returned by the previous run still run first.
 
 ### LIS Algorithm (dom-list.js)
 

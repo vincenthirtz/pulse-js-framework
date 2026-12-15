@@ -117,5 +117,5 @@ export { default as PulseSW } from './sw.js';
 // HMR utilities (Vite/webpack integration):
 //   import { createHMRContext } from 'pulse-js-framework/runtime/hmr';
 //
-// Lite build (minimal ~5KB bundle):
+// Lite build (about 11.6 KB gzipped):
 //   import { pulse, effect, el, mount } from 'pulse-js-framework/runtime/lite';

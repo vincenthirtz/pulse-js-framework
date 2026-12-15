@@ -1,0 +1,50 @@
+{
+  "$comment": "Gzip budgets (bytes) of what an application imports, checked by node scripts/size-budget.js (test/size-budget.test.js). Raise a budget only with a reason in the commit message.",
+  "entries": [
+    {
+      "name": "reactivity (pulse, computed, effect, batch)",
+      "code": "export { pulse, computed, effect, batch } from './runtime/pulse.js';",
+      "gzip": 5100
+    },
+    {
+      "name": "lite build",
+      "code": "export * from './runtime/lite.js';",
+      "gzip": 12400
+    },
+    {
+      "name": "hello world (pulse, el, mount from runtime)",
+      "code": "export { pulse, el, mount } from './runtime/index.js';",
+      "gzip": 11800
+    },
+    {
+      "name": "router",
+      "code": "export { createRouter } from './runtime/router.js';",
+      "gzip": 16700
+    },
+    {
+      "name": "store",
+      "code": "export { createStore, createActions } from './runtime/store.js';",
+      "gzip": 7800
+    },
+    {
+      "name": "form",
+      "code": "export { useForm, validators } from './runtime/form.js';",
+      "gzip": 7600
+    },
+    {
+      "name": "islands client (hydrateIslands)",
+      "code": "export { hydrateIslands } from './runtime/islands.js';",
+      "gzip": 2500
+    },
+    {
+      "name": "suspense",
+      "code": "export { createResource, Suspense } from './runtime/suspense.js';",
+      "gzip": 7300
+    },
+    {
+      "name": "full runtime",
+      "code": "export * from './runtime/index.js';",
+      "gzip": 75200
+    }
+  ]
+}
