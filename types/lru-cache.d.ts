@@ -18,13 +18,40 @@
  * cache.get('key1'); // 42 - moves 'key1' to most recently used
  * ```
  */
+/**
+ * Options for LRUCache
+ */
+export interface LRUCacheOptions {
+  /** Enable hit/miss/eviction tracking (default: false) */
+  trackMetrics?: boolean;
+}
+
+/**
+ * Cache performance metrics
+ */
+export interface LRUCacheMetrics {
+  /** Successful lookups */
+  hits: number;
+  /** Lookups of missing keys */
+  misses: number;
+  /** Items evicted to make room */
+  evictions: number;
+  /** hits / (hits + misses), 0 when there was no lookup */
+  hitRate: number;
+  /** Current number of items */
+  size: number;
+  /** Maximum number of items */
+  capacity: number;
+}
+
 export declare class LRUCache<K = unknown, V = unknown> {
   /**
    * Create an LRU cache
    * @param capacity - Maximum number of items to store (must be > 0)
+   * @param options - Configuration options
    * @throws {Error} If capacity is <= 0
    */
-  constructor(capacity: number);
+  constructor(capacity: number, options?: LRUCacheOptions);
 
   /**
    * Get an item from the cache.
@@ -113,6 +140,26 @@ export declare class LRUCache<K = unknown, V = unknown> {
    * @param callback - Called for each entry
    */
   forEach(callback: (value: V, key: K, cache: LRUCache<K, V>) => void): void;
+
+  /**
+   * Get cache performance metrics (counted only while tracking is enabled).
+   * @returns Hits, misses, evictions, hit rate, size and capacity
+   * @example
+   * const stats = cache.getMetrics();
+   * console.log(`Hit rate: ${(stats.hitRate * 100).toFixed(1)}%`);
+   */
+  getMetrics(): LRUCacheMetrics;
+
+  /**
+   * Reset all metrics counters to zero.
+   */
+  resetMetrics(): void;
+
+  /**
+   * Enable or disable metrics tracking.
+   * @param enabled - Whether to track metrics
+   */
+  setMetricsTracking(enabled: boolean): void;
 }
 
 export default LRUCache;

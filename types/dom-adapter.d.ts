@@ -220,6 +220,9 @@ export declare class MockElement extends MockNode {
 
   /** Check if an attribute exists */
   hasAttribute(name: string): boolean;
+
+  /** List attribute names, in insertion order */
+  getAttributeNames(): string[];
 }
 
 /**

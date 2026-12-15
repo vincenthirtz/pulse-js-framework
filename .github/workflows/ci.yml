@@ -76,6 +76,7 @@ jobs:
             types:
               - 'types/**'
               - 'test/types/**'
+              - 'scripts/gen-export-type-tests.js'
 
   # Security audit - runs only when deps change
   security:
@@ -151,7 +152,9 @@ jobs:
 
   # TypeScript declarations (types/), checked as a consumer project sees them
   # through the package "exports" map, with the TypeScript version pinned in
-  # devDependencies and both module resolutions (nodenext and bundler)
+  # devDependencies and both module resolutions (nodenext and bundler).
+  # Also checks that every runtime export of a typed entry point is declared,
+  # so source changes trigger it too.
   typecheck:
     name: TypeScript Declarations
     runs-on: ubuntu-latest
@@ -159,6 +162,7 @@ jobs:
     needs: [changes]
     if: >-
       needs.changes.outputs.types == 'true' ||
+      needs.changes.outputs.src == 'true' ||
       needs.changes.outputs.deps == 'true' ||
       needs.changes.outputs.ci == 'true' ||
       github.event_name == 'workflow_dispatch'

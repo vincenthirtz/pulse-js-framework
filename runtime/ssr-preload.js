@@ -200,7 +200,7 @@ export function hintsToHTML(hints) {
 /**
  * Create a middleware function that generates preload hints for each request.
  *
- * @param {BuildManifest|string} manifest - Build manifest or path to JSON
+ * @param {BuildManifest|string} manifest - Build manifest, or its JSON string
  * @param {Object} [options] - Options
  * @returns {Function} Middleware: (route) => string
  *

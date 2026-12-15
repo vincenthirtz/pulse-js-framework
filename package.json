@@ -39,7 +39,7 @@
       "default": "./runtime/store.js"
     },
     "./runtime/native": {
-      "types": "./types/index.d.ts",
+      "types": "./types/native.d.ts",
       "default": "./runtime/native.js"
     },
     "./runtime/logger": {
@@ -48,15 +48,30 @@
       "development": "./runtime/logger.js",
       "default": "./runtime/logger.js"
     },
-    "./runtime/logger/prod": "./runtime/logger.prod.js",
-    "./runtime/logger/dev": "./runtime/logger.js",
+    "./runtime/logger/prod": {
+      "types": "./types/logger.d.ts",
+      "default": "./runtime/logger.prod.js"
+    },
+    "./runtime/logger/dev": {
+      "types": "./types/logger.d.ts",
+      "default": "./runtime/logger.js"
+    },
     "./runtime/hmr": {
       "types": "./types/hmr.d.ts",
       "default": "./runtime/hmr.js"
     },
-    "./runtime/lru-cache": "./runtime/lru-cache.js",
-    "./runtime/utils": "./runtime/utils.js",
-    "./runtime/dom-adapter": "./runtime/dom-adapter.js",
+    "./runtime/lru-cache": {
+      "types": "./types/lru-cache.d.ts",
+      "default": "./runtime/lru-cache.js"
+    },
+    "./runtime/utils": {
+      "types": "./types/utils.d.ts",
+      "default": "./runtime/utils.js"
+    },
+    "./runtime/dom-adapter": {
+      "types": "./types/dom-adapter.d.ts",
+      "default": "./runtime/dom-adapter.js"
+    },
     "./runtime/async": {
       "types": "./types/async.d.ts",
       "default": "./runtime/async.js"
@@ -73,7 +88,10 @@
       "types": "./types/a11y.d.ts",
       "default": "./runtime/a11y.js"
     },
-    "./runtime/devtools": "./runtime/devtools.js",
+    "./runtime/devtools": {
+      "types": "./types/devtools.d.ts",
+      "default": "./runtime/devtools.js"
+    },
     "./runtime/websocket": {
       "types": "./types/websocket.d.ts",
       "default": "./runtime/websocket.js"
@@ -98,7 +116,10 @@
       "types": "./types/errors.d.ts",
       "default": "./runtime/errors.js"
     },
-    "./core/errors": "./runtime/errors.js",
+    "./core/errors": {
+      "types": "./types/errors.d.ts",
+      "default": "./runtime/errors.js"
+    },
     "./vite": {
       "types": "./types/loaders/vite.d.ts",
       "default": "./loader/vite-plugin.js"
@@ -140,7 +161,10 @@
       "default": "./loader/swc-plugin.js"
     },
     "./mobile": "./mobile/bridge/pulse-native.js",
-    "./runtime/ssr": "./runtime/ssr.js",
+    "./runtime/ssr": {
+      "types": "./types/ssr.d.ts",
+      "default": "./runtime/ssr.js"
+    },
     "./runtime/ssr-stream": "./runtime/ssr-stream.js",
     "./runtime/ssr-mismatch": "./runtime/ssr-mismatch.js",
     "./runtime/ssr-preload": "./runtime/ssr-preload.js",
@@ -198,7 +222,7 @@
     "format": "node cli/index.js format",
     "lint": "node cli/index.js lint",
     "prepublishOnly": "npm test",
-    "typecheck": "tsc -p test/types && tsc -p test/types/tsconfig.bundler.json",
+    "typecheck": "node scripts/gen-export-type-tests.js && tsc -p test/types && tsc -p test/types/tsconfig.bundler.json",
     "test": "node scripts/sync-tests.js --fix && node scripts/run-all-tests.js",
     "test:a11y": "node test/a11y.test.js",
     "test:a11y-enhanced": "node test/a11y-enhanced.test.js",

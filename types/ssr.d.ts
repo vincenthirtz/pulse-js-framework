@@ -233,6 +233,261 @@ export declare function isHydratingMode(): boolean;
 export declare function getHydrationContext(): unknown;
 
 // ============================================================================
+// Selective Rendering
+// ============================================================================
+
+/**
+ * Render content only on the client. During SSR, renders the fallback, or an
+ * empty comment node when there is none.
+ * Use it for browser-only components (charts, maps, animations...).
+ * @param clientFactory - Factory for the client-side content
+ * @param fallbackFactory - Optional factory for the content rendered during SSR
+ * @returns The client content, or during SSR the fallback or a placeholder comment
+ * @example
+ * const chart = ClientOnly(
+ *   () => el('canvas.chart', { onmount: initChart }),
+ *   () => el('.placeholder', 'Chart loading...')
+ * );
+ */
+export declare function ClientOnly<T, F = never>(
+  clientFactory: () => T,
+  fallbackFactory?: () => F
+): T | F | Comment;
+
+/**
+ * Render content only during SSR. On the client, renders an empty comment node.
+ * Use it for server-only content (JSON-LD, meta tags, analytics...).
+ * @param serverFactory - Factory for the server-side content
+ * @returns The server content during SSR, a placeholder comment on the client
+ * @example
+ * const seoData = ServerOnly(
+ *   () => el('script[type=application/ld+json]', JSON.stringify(schema))
+ * );
+ */
+export declare function ServerOnly<T>(serverFactory: () => T): T | Comment;
+
+// ============================================================================
+// Streaming SSR (re-exported from ssr-stream.js)
+// ============================================================================
+
+/**
+ * Options for renderToStream and renderToReadableStream
+ */
+export interface RenderToStreamOptions {
+  /** HTML before the app content */
+  shellStart?: string;
+  /** HTML after the app content */
+  shellEnd?: string;
+  /** Timeout for async boundaries in ms (default: 10000) */
+  timeout?: number;
+  /** Called when rendering the shell fails */
+  onShellError?: (error: Error) => void;
+  /** Called when an async boundary fails */
+  onBoundaryError?: (boundaryId: number, error: Error) => void;
+  /** Script URLs to include in the shell */
+  bootstrapScripts?: string[];
+  /** Module script URLs to include in the shell */
+  bootstrapModules?: string[];
+  /** Generate link preload tags (default: false) */
+  generatePreloadHints?: boolean;
+}
+
+/**
+ * Render a component tree to a stream of UTF-8 encoded HTML. The shell is sent
+ * immediately, async content is streamed as it resolves.
+ * @param componentFactory - Function that returns the root component
+ * @param options - Streaming options
+ * @returns HTML stream
+ * @example
+ * // Node.js
+ * const stream = renderToStream(() => App(), { shellStart, shellEnd });
+ * Readable.fromWeb(stream).pipe(res);
+ */
+export declare function renderToStream(
+  componentFactory: () => unknown,
+  options?: RenderToStreamOptions
+): ReadableStream<Uint8Array>;
+
+/**
+ * Render to a stream of UTF-8 encoded HTML, with abort control.
+ * @param componentFactory - Function that returns the root component
+ * @param options - Streaming options
+ * @returns The stream and a function to abort rendering
+ */
+export declare function renderToReadableStream(
+  componentFactory: () => unknown,
+  options?: RenderToStreamOptions
+): { stream: ReadableStream<Uint8Array>; abort: () => void };
+
+// ============================================================================
+// Hydration Mismatch Detection (re-exported from ssr-mismatch.js)
+// ============================================================================
+
+/**
+ * Types of hydration mismatches that can be detected
+ */
+export declare const MismatchType: {
+  readonly TAG: 'tag';
+  readonly TEXT: 'text';
+  readonly ATTRIBUTE: 'attribute';
+  readonly CHILDREN: 'children';
+  readonly EXTRA_NODE: 'extra';
+  readonly MISSING_NODE: 'missing';
+};
+
+/** A MismatchType value */
+export type MismatchTypeValue = (typeof MismatchType)[keyof typeof MismatchType];
+
+/**
+ * A hydration mismatch between server and client rendering
+ */
+export interface MismatchReport {
+  /** MismatchType value */
+  type: MismatchTypeValue;
+  /** CSS-like path to the mismatched node */
+  path: string;
+  /** What the server rendered */
+  expected: string;
+  /** What the client rendered */
+  actual: string;
+  /** Actionable suggestion to fix the mismatch */
+  suggestion: string;
+}
+
+/**
+ * Compare a server-rendered DOM node with a client-rendered one.
+ * @param serverNode - Node from the server-rendered HTML
+ * @param clientNode - Node from the client render
+ * @param path - Current DOM path, for reporting (default: '')
+ * @returns Mismatch reports (empty when the nodes match)
+ */
+export declare function diffNodes(serverNode: Node, clientNode: Node, path?: string): MismatchReport[];
+
+/**
+ * Generate an actionable suggestion for a mismatch.
+ * @param type - MismatchType value
+ * @param context - Details of the mismatch (tags, texts, child counts...)
+ * @returns Suggestion text
+ */
+export declare function getSuggestion(type: MismatchTypeValue | string, context?: Record<string, unknown>): string;
+
+/**
+ * Log mismatch reports to the console with clear formatting.
+ * @param reports - Mismatch reports
+ */
+export declare function logMismatches(reports: MismatchReport[]): void;
+
+// ============================================================================
+// Resource Preloading (re-exported from ssr-preload.js)
+// ============================================================================
+
+/**
+ * Build manifest entry for a route
+ */
+export interface RouteManifestEntry {
+  /** Entry JS file path */
+  entry: string;
+  /** CSS file paths */
+  css?: string[];
+  /** Whether the route is lazy-loaded */
+  lazy?: boolean;
+  /** Direct import dependencies */
+  imports?: string[];
+}
+
+/**
+ * Build manifest describing route assets
+ */
+export interface BuildManifest {
+  /** Route entries, by route path */
+  routes: Record<string, RouteManifestEntry>;
+  /** Shared chunk mapping */
+  chunks?: Record<string, string>;
+  /** Base URL for assets */
+  base?: string;
+}
+
+/**
+ * A resource preload hint (rendered as a link tag)
+ */
+export interface PreloadHint {
+  /** Resource URL */
+  href: string;
+  /** Link relation (preload, modulepreload, prefetch) */
+  rel: string;
+  /** Resource type (script, style, font, image) */
+  as?: string;
+  /** MIME type */
+  type?: string;
+  /** Whether the crossorigin attribute is needed */
+  crossorigin?: boolean;
+}
+
+/**
+ * Options for preload hint generation
+ */
+export interface PreloadOptions {
+  /** Prefetch likely next routes (default: true) */
+  prefetchAdjacent?: boolean;
+  /** Explicit routes to prefetch */
+  adjacentRoutes?: string[];
+}
+
+/**
+ * Parse a build manifest.
+ * @param manifest - Manifest object, or its JSON string
+ * @returns The build manifest
+ */
+export declare function parseBuildManifest(manifest: BuildManifest | string): BuildManifest;
+
+/**
+ * Generate preload hints for a route.
+ * @param manifest - Build manifest
+ * @param currentRoute - Current route path
+ * @param options - Generation options
+ * @returns Preload hints
+ */
+export declare function getRoutePreloads(
+  manifest: BuildManifest,
+  currentRoute: string,
+  options?: PreloadOptions
+): PreloadHint[];
+
+/**
+ * Generate the HTML link tags preloading a route's resources.
+ * @param manifest - Build manifest
+ * @param currentRoute - Current route path
+ * @param options - Generation options
+ * @returns HTML link tags
+ */
+export declare function generatePreloadHints(
+  manifest: BuildManifest,
+  currentRoute: string,
+  options?: PreloadOptions
+): string;
+
+/**
+ * Convert preload hints to HTML link tags.
+ * @param hints - Preload hints
+ * @returns HTML link tags
+ */
+export declare function hintsToHTML(hints: PreloadHint[]): string;
+
+/**
+ * Create a function returning the preload link tags for each route.
+ * @param manifest - Build manifest, or its JSON string
+ * @param options - Generation options
+ * @returns Function (route) => HTML link tags
+ * @example
+ * const getPreloads = createPreloadMiddleware(manifest);
+ * const hints = getPreloads('/dashboard'); // inject into <head>
+ */
+export declare function createPreloadMiddleware(
+  manifest: BuildManifest | string,
+  options?: PreloadOptions
+): (route: string) => string;
+
+// ============================================================================
 // Re-exports from ssr-async.js
 // ============================================================================
 
@@ -251,6 +506,8 @@ declare const _default: {
   renderToString: typeof renderToString;
   renderToStringSync: typeof renderToStringSync;
   hydrate: typeof hydrate;
+  ClientOnly: typeof ClientOnly;
+  ServerOnly: typeof ServerOnly;
   serializeState: typeof serializeState;
   deserializeState: typeof deserializeState;
   restoreState: typeof restoreState;
