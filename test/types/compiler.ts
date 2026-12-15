@@ -120,3 +120,12 @@ resetPreprocessorCaches();
 
 // @ts-expect-error compile() takes the source string, not an AST
 compile(ast);
+
+// Style preprocessor hook
+const withStyles = compile('@page A\nview { p "x" }\nstyle { $c: red; p { color: $c } }', {
+  filename: 'A.pulse',
+  preprocessStyles: (source, { filename }) => preprocessStylesSync(source, { filename: filename ?? undefined })
+});
+withStyles.success;
+// @ts-expect-error the hook returns CSS and the preprocessor name
+compile('', { preprocessStyles: () => 'css' });

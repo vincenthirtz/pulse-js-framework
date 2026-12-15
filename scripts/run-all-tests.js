@@ -14,6 +14,7 @@ import { cpus } from 'os';
 const testGroups = {
   compiler: [
     'test:compiler',
+    'test:compiler-correctness',
     'test:compiler-deep-coverage',
     'test:css-parsing',
     'test:lexer-coverage-boost',

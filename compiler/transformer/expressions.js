@@ -329,6 +329,73 @@ export function transformExpressionString(transformer, exprStr) {
  * @param {Array} tokens - Body tokens
  * @returns {string} JavaScript code
  */
+/**
+ * Drop empty statements (a semicolon following another one, whitespace
+ * between them), except directly inside parentheses (for (;;) headers):
+ * a block inside parentheses (arrow function argument) holds statements
+ * again. Strings must be protected beforehand.
+ * @param {string} code - Code
+ * @returns {string}
+ */
+function collapseSemicolons(code) {
+  let out = '';
+  const open = [];
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i];
+    if (ch === '(' || ch === '{' || ch === '[') open.push(ch);
+    else if ((ch === ')' || ch === '}' || ch === ']') && open.length > 0) open.pop();
+    if (ch === ';' && open[open.length - 1] !== '(') {
+      // Keep this semicolon, drop the ones that follow it (whitespace kept:
+      // a line break may matter)
+      out += ';';
+      let j = i + 1;
+      for (;;) {
+        let k = j;
+        while (k < code.length && /\s/.test(code[k])) k++;
+        if (code[k] !== ';') break;
+        out += code.slice(j, k);
+        j = k + 1;
+      }
+      i = j - 1;
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+/**
+ * Whether an expression continues after the line break at `index`
+ * (as JavaScript's automatic semicolon insertion decides, simplified)
+ * @param {string} code - Code
+ * @param {number} start - Start of the expression
+ * @param {number} index - Index of the line break
+ * @returns {boolean}
+ */
+function continuesOnNextLine(code, start, index) {
+  const before = code.slice(start, index).trimEnd();
+  const after = code.slice(index).trimStart();
+  if (before === '') return true;
+  if (/(?:[+\-*/%&|^!~?:=<>,.]|\b(?:in|of|instanceof|typeof|new|await|void|delete))$/.test(before) &&
+      !/(?:\+\+|--)$/.test(before)) return true;
+  return /^(?:[.?:+*/%&|^=<>,([`]|-(?!-)|instanceof\b|in\b)/.test(after);
+}
+
+/**
+ * Whether `next` starts on a later line than `token` ends
+ * @param {Object} token - Token
+ * @param {Object} next - Following token
+ * @returns {boolean}
+ */
+function startsLaterLine(token, next) {
+  if (typeof token.line !== 'number' || typeof next.line !== 'number') return false;
+  // Multi-line template literals end on a later line than they start
+  const text = token.type === 'TEMPLATE' ? (token.raw || '') : '';
+  let endLine = token.line;
+  for (let i = 0; i < text.length; i++) if (text[i] === '\n') endLine++;
+  return next.line > endLine;
+}
+
 export function transformFunctionBody(transformer, tokens) {
   const { stateVars, propVars, actionNames } = transformer;
   let code = '';
@@ -425,11 +492,14 @@ export function transformFunctionBody(transformer, tokens) {
       code += token.value;
     }
 
-    // Decide whether to add space after this token
+    // Decide whether to add space after this token. A line break of the source
+    // is kept: statements written on separate lines without semicolons stay
+    // separate statements (automatic semicolon insertion, as in the source).
     const noSpaceAfter = NO_SPACE_AFTER.has(token.type) || NO_SPACE_AFTER.has(token.value);
     const noSpaceBefore = nextToken &&
       (NO_SPACE_BEFORE.has(nextToken.type) || NO_SPACE_BEFORE.has(nextToken.value));
-    if (!noSpaceAfter && !noSpaceBefore && nextToken) code += ' ';
+    if (nextToken && startsLaterLine(token, nextToken)) code += '\n';
+    else if (!noSpaceAfter && !noSpaceBefore && nextToken) code += ' ';
 
     lastToken = token;
     lastNonSpaceToken = token;
@@ -470,6 +540,9 @@ export function transformFunctionBody(transformer, tokens) {
   // Protect strings before transformations
   code = protectStrings(code);
 
+  // Source line breaks were kept (see startsLaterLine): they end statements
+  const keepsLineBreaks = tokens.length > 0 && tokens.every(t => typeof t.line === 'number');
+
   // Build patterns for state variable transformation (precompiled once)
   const stateVarPattern = [...stateVars].map(escapeRegExp).join('|');
   const funcPattern = [...actionNames, ...BUILTIN_FUNCTIONS].map(escapeRegExp).join('|');
@@ -486,12 +559,18 @@ export function transformFunctionBody(transformer, tokens) {
   // Transform state var assignments: stateVar = value -> stateVar.set(value)
   // Match assignment and find end by tracking balanced brackets
   if (assignPattern) {
+    // Assignments can be nested (a state assignment inside a function assigned
+    // to another state variable): replace from the last one to the first, each
+    // end found in the code as already rewritten after it. Rewriting text after
+    // a match never moves the matches before it.
+    const matches = [];
     let match;
-    const replacements = [];
-
     while ((match = assignPattern.exec(code)) !== null) {
-      const stateVar = match[1];
-      const startIdx = match.index + match[0].length;
+      matches.push({ stateVar: match[1], index: match.index, startIdx: match.index + match[0].length });
+    }
+
+    for (let m = matches.length - 1; m >= 0; m--) {
+      const { stateVar, index, startIdx } = matches[m];
 
       // Skip whitespace
       let exprStart = startIdx;
@@ -549,8 +628,14 @@ export function transformFunctionBody(transformer, tokens) {
           if (ch === ';') {
             break;
           }
-          // Check for whitespace followed by keyword/identifier that starts a new statement
-          if (/\s/.test(ch)) {
+          // A line break ends it too, unless the expression continues
+          // (operator at the end of the line or at the start of the next)
+          if (ch === '\n' && !continuesOnNextLine(code, exprStart, i)) {
+            break;
+          }
+          // Without line information (tokens built by hand), guess statement
+          // starts: whitespace followed by a keyword or a known function call
+          if (!keepsLineBreaks && /\s/.test(ch)) {
             const rest = code.slice(i);
             if (keywordBoundary.test(rest)) {
               break;
@@ -563,24 +648,14 @@ export function transformFunctionBody(transformer, tokens) {
 
       const value = code.slice(exprStart, endIdx).trim();
       if (value) {
-        replacements.push({
-          start: match.index,
-          end: endIdx,
-          replacement: `${stateVar}.set(${value});`
-        });
+        code = code.slice(0, index) + `${stateVar}.set(${value});` + code.slice(endIdx);
       }
-    }
-
-    // Apply replacements in reverse order
-    for (let i = replacements.length - 1; i >= 0; i--) {
-      const r = replacements[i];
-      code = code.slice(0, r.start) + r.replacement + code.slice(r.end);
     }
   }
 
-  // Clean up any double semicolons
-  code = code.replace(/;+/g, ';');
-  code = code.replace(/; ;/g, ';');
+  // Clean up the empty statements left by the rewrites (`x.set(v);;`),
+  // keeping the semicolons of for (;;) headers
+  code = collapseSemicolons(code);
 
   // Handle post-increment/decrement on state vars
   // Combined regex for all state vars (single pass instead of 4N passes)

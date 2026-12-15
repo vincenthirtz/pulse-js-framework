@@ -14,7 +14,7 @@ export function extractImportedComponents(transformer, imports) {
     for (const spec of imp.specifiers) {
       transformer.importedComponents.set(spec.local, {
         source: imp.source,
-        type: spec.type,
+        type: spec.kind ?? spec.type,
         imported: spec.imported
       });
     }
@@ -29,6 +29,22 @@ export function extractImportedComponents(transformer, imports) {
 export function generateImports(transformer) {
   const lines = [];
   const { ast, options } = transformer;
+
+  // Names the component imports itself (`import { el } from 'pulse-js-framework/runtime'`)
+  // are not imported a second time: a duplicate binding is a SyntaxError
+  const userBindings = new Set();
+  for (const imp of ast.imports || []) {
+    for (const spec of imp.specifiers || []) userBindings.add(spec.local);
+  }
+  const notImported = (names) => names.filter(name => !userBindings.has(name));
+  const importLine = (names, from) => {
+    const missing = notImported(names);
+    return missing.length > 0 ? `import { ${missing.join(', ')} } from '${from}';` : null;
+  };
+  const pushImport = (names, from) => {
+    const line = importLine(names, from);
+    if (line) lines.push(line);
+  };
 
   // Runtime imports
   const runtimeImports = [
@@ -56,7 +72,7 @@ export function generateImports(transformer) {
     runtimeImports.push('defineElement');
   }
 
-  lines.push(`import { ${runtimeImports.join(', ')} } from '${options.runtime}';`);
+  pushImport(runtimeImports, options.runtime);
 
   // A11y imports (if a11y features are used)
   const a11yImports = [];
@@ -70,18 +86,18 @@ export function generateImports(transformer) {
     a11yImports.push('announce');
   }
   if (a11yImports.length > 0) {
-    lines.push(`import { ${a11yImports.join(', ')} } from '${options.runtime}/a11y';`);
+    pushImport(a11yImports, `${options.runtime}/a11y`);
   }
 
   // Router imports (if router block exists)
   if (ast.router) {
-    lines.push(`import { createRouter } from '${options.runtime}/router';`);
+    pushImport(['createRouter'], `${options.runtime}/router`);
   }
 
   // Store imports (if store block exists)
   if (ast.store) {
     const storeImports = ['createStore', 'createActions', 'createGetters'];
-    lines.push(`import { ${storeImports.join(', ')} } from '${options.runtime}/store';`);
+    pushImport(storeImports, `${options.runtime}/store`);
   }
 
   // User imports from .pulse files
@@ -91,9 +107,11 @@ export function generateImports(transformer) {
 
     for (const imp of ast.imports) {
       // Handle default + named imports
-      const defaultSpec = imp.specifiers.find(s => s.type === 'default');
-      const namedSpecs = imp.specifiers.filter(s => s.type === 'named');
-      const namespaceSpec = imp.specifiers.find(s => s.type === 'namespace');
+      // kind: 'default' | 'named' | 'namespace' (type, in ASTs built by hand before 3.0)
+      const kindOf = s => s.kind ?? s.type;
+      const defaultSpec = imp.specifiers.find(s => kindOf(s) === 'default');
+      const namedSpecs = imp.specifiers.filter(s => kindOf(s) === 'named');
+      const namespaceSpec = imp.specifiers.find(s => kindOf(s) === 'namespace');
 
       let importStr = 'import ';
       if (defaultSpec) {

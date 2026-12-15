@@ -126,9 +126,10 @@ style {
 
 | Environment | Preprocessor Processing |
 |-------------|-------------------------|
-| **Vite projects** | Vite plugin auto-detects SASS/LESS/Stylus, compiles before CSS pipeline |
+| **Build plugins** | Vite, Webpack, Rollup, esbuild, Parcel and SWC compile the style block before the compiler scopes it |
 | **CLI dev server** | Compiles on-the-fly when serving .pulse files |
 | **CLI build** | Compiles during production build |
+| **`compile()`** | Pass `preprocessStyles` (see below); without it the block is compiled as plain CSS |
 | **Without preprocessor** | Falls through - CSS nesting already supported natively |
 | **Auto-detection** | Pulse automatically detects which preprocessor to use based on syntax (priority: SASS > LESS > Stylus) |
 
@@ -213,7 +214,31 @@ const sassResult = preprocessStylesSync(css, {
   filename: 'component.pulse'
 });
 
+// Compile even without preprocessor-specific syntax (first installed: SASS, LESS, Stylus)
+const forced = preprocessStylesSync('.a { .b { color: red } }', { forceCompile: true });
+
 // Check which preprocessor was used
 const type = detectPreprocessor(css);  // 'sass' | 'less' | 'stylus' | 'none'
+```
+
+All three compile synchronously (LESS through its `syncImport` mode; an
+asynchronous LESS plugin makes `compileLessSync` return null).
+
+#### Preprocessing in `compile()`
+
+The style block is compiled to CSS **before** the compiler flattens and scopes
+it: the compiler only understands plain CSS. `compile()` has no Node.js
+dependency, so the caller passes the preprocessor:
+
+```javascript
+import { compile } from 'pulse-js-framework/compiler';
+import { preprocessStylesSync } from 'pulse-js-framework/compiler/preprocessor';
+
+const result = compile(source, {
+  filename: 'src/Card.pulse',
+  // Receives the style block's exact source; return { css, preprocessor } or null
+  preprocessStyles: (styleSource, { filename }) =>
+    preprocessStylesSync(styleSource, { filename, loadPaths: ['src'] })
+});
 ```
 

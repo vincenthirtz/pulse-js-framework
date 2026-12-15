@@ -115,11 +115,11 @@ export class PulseFormatter {
     }
 
     // Default import
-    const defaultSpec = specifiers.find(s => s.type === 'default');
+    const defaultSpec = specifiers.find(s => (s.kind ?? s.type) === 'default');
     // Named imports
-    const namedSpecs = specifiers.filter(s => s.type === 'named');
+    const namedSpecs = specifiers.filter(s => (s.kind ?? s.type) === 'named');
     // Namespace import
-    const namespaceSpec = specifiers.find(s => s.type === 'namespace');
+    const namespaceSpec = specifiers.find(s => (s.kind ?? s.type) === 'namespace');
 
     let parts = ['import'];
 

@@ -15,7 +15,7 @@ import { compile } from '../compiler/index.js';
 import { existsSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { preprocessStylesSync, isSassAvailable, getSassVersion } from '../compiler/preprocessor.js';
-import { STYLES_MATCH_REGEX, removeInlineStyles } from './shared.js';
+import { STYLES_MATCH_REGEX, removeInlineStyles, createStylePreprocessor } from './shared.js';
 
 // Virtual module ID for extracted CSS (uses .css extension so Vite treats it as CSS)
 const VIRTUAL_CSS_SUFFIX = '.pulse.css';
@@ -121,7 +121,10 @@ export default function pulsePlugin(options = {}) {
       try {
         const result = compile(code, {
           runtime: 'pulse-js-framework/runtime',
-          sourceMap
+          sourceMap,
+          filename: id,
+          // SCSS, LESS or Stylus in the style block, compiled before scoping
+          preprocessStyles: createStylePreprocessor(id, { sassOptions })
         });
 
         if (!result.success) {

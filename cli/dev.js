@@ -6,9 +6,10 @@
 
 import { createServer } from 'http';
 import { readFileSync, watch } from 'fs';
-import { join, extname, resolve, dirname } from 'path';
+import { join, extname, resolve } from 'path';
 import { compile } from '../compiler/index.js';
-import { preprocessStylesSync, isSassAvailable, getSassVersion } from '../compiler/preprocessor.js';
+import { isSassAvailable, getSassVersion } from '../compiler/preprocessor.js';
+import { createStylePreprocessor } from '../loader/shared.js';
 import { log } from './logger.js';
 
 // SASS availability (checked once at server start)
@@ -134,32 +135,21 @@ export async function startDevServer(args) {
     if (pathname.endsWith('.pulse')) {
       try {
         const source = readFileSync(filePath, 'utf-8');
+        const stylePreprocessor = createStylePreprocessor(filePath);
         const result = compile(source, {
           runtime: '/runtime/index.js',
           sourceMap: true,
           inlineSourceMap: true,
-          sourceFileName: pathname
+          sourceFileName: pathname,
+          preprocessStyles: stylePreprocessor
         });
 
         if (result.success) {
-          let code = result.code;
+          const code = result.code;
 
-          // Preprocess SASS/SCSS if available
-          if (sassAvailable) {
-            const stylesMatch = code.match(/const styles = `([\s\S]*?)`;/);
-            if (stylesMatch) {
-              try {
-                const preprocessed = preprocessStylesSync(stylesMatch[1], {
-                  filename: filePath,
-                  loadPaths: [dirname(filePath)]
-                });
-                if (preprocessed.wasSass) {
-                  code = code.replace(stylesMatch[0], `const styles = \`${preprocessed.css}\`;`);
-                }
-              } catch (sassError) {
-                console.warn(`[Pulse] SASS warning: ${sassError.message}`);
-              }
-            }
+          // SCSS, LESS or Stylus in the style block was compiled before scoping
+          if (stylePreprocessor.last?.warning) {
+            console.warn(`[Pulse] ${stylePreprocessor.last.warning}`);
           }
 
           res.writeHead(200, {
@@ -202,32 +192,21 @@ export async function startDevServer(args) {
       const pulseFilePath = filePath.replace(/\.(js|mjs)$/, '.pulse');
       try {
         const source = readFileSync(pulseFilePath, 'utf-8');
+        const stylePreprocessor = createStylePreprocessor(pulseFilePath);
         const result = compile(source, {
           runtime: '/runtime/index.js',
           sourceMap: true,
           inlineSourceMap: true,
-          sourceFileName: pulseFilePath.replace(root, '')
+          sourceFileName: pulseFilePath.replace(root, ''),
+          preprocessStyles: stylePreprocessor
         });
 
         if (result.success) {
-          let code = result.code;
+          const code = result.code;
 
-          // Preprocess SASS/SCSS if available
-          if (sassAvailable) {
-            const stylesMatch = code.match(/const styles = `([\s\S]*?)`;/);
-            if (stylesMatch) {
-              try {
-                const preprocessed = preprocessStylesSync(stylesMatch[1], {
-                  filename: pulseFilePath,
-                  loadPaths: [dirname(pulseFilePath)]
-                });
-                if (preprocessed.wasSass) {
-                  code = code.replace(stylesMatch[0], `const styles = \`${preprocessed.css}\`;`);
-                }
-              } catch (sassError) {
-                console.warn(`[Pulse] SASS warning: ${sassError.message}`);
-              }
-            }
+          // SCSS, LESS or Stylus in the style block was compiled before scoping
+          if (stylePreprocessor.last?.warning) {
+            console.warn(`[Pulse] ${stylePreprocessor.last.warning}`);
           }
 
           res.writeHead(200, {

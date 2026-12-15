@@ -92,8 +92,9 @@ export const NodeType = {
  */
 export class ASTNode {
   constructor(type, props = {}) {
-    this.type = type;
     Object.assign(this, props);
+    // The node type always wins over a `type` key in props
+    this.type = type;
   }
 }
 
@@ -106,9 +107,33 @@ export class ASTNode {
  * Parse methods are added via modules (imports, state, view, style, expressions, blocks)
  */
 export class Parser {
-  constructor(tokens) {
+  /**
+   * @param {Array<Token>} tokens - Tokens of the source
+   * @param {string|null} [source] - The source itself, when known: style blocks
+   *   keep their exact text (preprocessors such as Stylus depend on whitespace)
+   */
+  constructor(tokens, source = null) {
     this.tokens = tokens;
     this.pos = 0;
+    this.source = source;
+    this._lineStarts = null;
+  }
+
+  /**
+   * Offset in the source of a token (1-based line and column), or -1
+   * @param {Token} token - Token
+   * @returns {number}
+   */
+  offsetOf(token) {
+    if (this.source === null || !token || typeof token.line !== 'number') return -1;
+    if (this._lineStarts === null) {
+      this._lineStarts = [0];
+      for (let i = 0; i < this.source.length; i++) {
+        if (this.source[i] === '\n') this._lineStarts.push(i + 1);
+      }
+    }
+    const start = this._lineStarts[token.line - 1];
+    return start === undefined ? -1 : start + token.column - 1;
   }
 
   /**

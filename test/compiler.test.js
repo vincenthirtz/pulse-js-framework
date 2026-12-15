@@ -123,7 +123,8 @@ actions {
     const source = `import Button from './Button.pulse'`;
     const ast = parse(source);
     assert.strictEqual(ast.imports.length, 1, 'Expected 1 import');
-    assert.strictEqual(ast.imports[0].specifiers[0].type, 'default', 'Expected default import');
+    assert.strictEqual(ast.imports[0].specifiers[0].kind, 'default', 'Expected default import');
+    assert.strictEqual(ast.imports[0].specifiers[0].type, 'ImportSpecifier', 'Node type is kept');
     assert.strictEqual(ast.imports[0].specifiers[0].local, 'Button', 'Expected Button');
     assert.strictEqual(ast.imports[0].source, './Button.pulse', 'Expected source');
   });
@@ -133,7 +134,7 @@ actions {
     const ast = parse(source);
     assert.strictEqual(ast.imports.length, 1, 'Expected 1 import');
     assert.strictEqual(ast.imports[0].specifiers.length, 2, 'Expected 2 specifiers');
-    assert.strictEqual(ast.imports[0].specifiers[0].type, 'named', 'Expected named import');
+    assert.strictEqual(ast.imports[0].specifiers[0].kind, 'named', 'Expected named import');
     assert.strictEqual(ast.imports[0].specifiers[0].local, 'Header', 'Expected Header');
     assert.strictEqual(ast.imports[0].specifiers[1].local, 'Footer', 'Expected Footer');
   });
@@ -148,7 +149,7 @@ actions {
   test('parses namespace import', () => {
     const source = `import * as Icons from './icons.pulse'`;
     const ast = parse(source);
-    assert.strictEqual(ast.imports[0].specifiers[0].type, 'namespace', 'Expected namespace import');
+    assert.strictEqual(ast.imports[0].specifiers[0].kind, 'namespace', 'Expected namespace import');
     assert.strictEqual(ast.imports[0].specifiers[0].local, 'Icons', 'Expected Icons');
   });
 

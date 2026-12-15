@@ -36,13 +36,11 @@ import { generateExport } from './export.js';
 export class Transformer {
   constructor(ast, options = {}) {
     this.ast = ast;
-    // Default to source maps enabled in development mode
-    const isDev = typeof process !== 'undefined' && process.env?.NODE_ENV !== 'production';
     this.options = {
       runtime: 'pulse-js-framework/runtime',
-      minify: false,
+      minify: false,           // Applied by compile(), not by the transformer
       scopeStyles: true,
-      sourceMap: isDev,        // Enable source map generation (default: true in dev)
+      sourceMap: false,        // Generate a source map (opt-in)
       sourceFileName: null,    // Original .pulse file name
       sourceContent: null,     // Original source content (for inline source maps)
       ...options
@@ -363,8 +361,8 @@ export class Transformer {
     return transformStyle(this, styleBlock);
   }
 
-  flattenStyleRule(rule, parentSelector, output) {
-    return flattenStyleRule(this, rule, parentSelector, output);
+  flattenStyleRule(rule, parentSelector, output, atRuleWrapper = '', inKeyframes = false) {
+    return flattenStyleRule(this, rule, parentSelector, output, atRuleWrapper, inKeyframes);
   }
 
   scopeStyleSelector(selector) {

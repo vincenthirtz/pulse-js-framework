@@ -29,7 +29,7 @@ import './style.js';        // parseStyleBlock, parseStyleRule, parseStyleProper
  */
 export function parse(source) {
   const tokens = tokenize(source);
-  const parser = new Parser(tokens);
+  const parser = new Parser(tokens, source);
   return parser.parse();
 }
 

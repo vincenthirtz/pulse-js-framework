@@ -74,9 +74,9 @@ export type NodeTypeName = (typeof NodeType)[keyof typeof NodeType];
 /**
  * AST node: a `type` plus node-specific fields copied from `props`.
  *
- * Note: a `type` key in `props` overrides the node type. ImportSpecifier
- * nodes rely on this: their `type` is the import kind
- * (`'default' | 'named' | 'namespace'`), not `'ImportSpecifier'`.
+ * The node type always wins over a `type` key in `props`. ImportSpecifier
+ * nodes keep `type: 'ImportSpecifier'` and carry the import kind in `kind`
+ * (`'default' | 'named' | 'namespace'`); before 3.0 it was in `type`.
  */
 export declare class ASTNode {
   constructor(type: string, props?: Record<string, unknown>);
@@ -120,12 +120,20 @@ export type InterpolatedPart = string | ASTNode;
  * Parse errors are thrown as {@link ParserError} with line and column.
  */
 export declare class Parser {
-  constructor(tokens: Token[]);
+  /**
+   * @param source - The source, when known: style blocks keep their exact
+   *   text in `raw` (preprocessors such as Stylus depend on whitespace)
+   */
+  constructor(tokens: Token[], source?: string | null);
 
   /** Tokens being parsed */
   tokens: Token[];
   /** Index of the current token */
   pos: number;
+  /** Source text, or null */
+  source: string | null;
+  /** Offset of a token in the source, -1 when unknown */
+  offsetOf(token: Token): number;
 
   /** Current token (undefined past the end) */
   current(): Token | undefined;

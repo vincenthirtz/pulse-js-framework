@@ -170,13 +170,25 @@ export declare function match<T extends string | number>(
   cases: MatchCases
 ): Comment;
 
+/** Modifiers of {@link model} (`@model.lazy.trim.number` in .pulse files) */
+export interface ModelOptions {
+  /** Update on change instead of on every input (default false) */
+  lazy?: boolean;
+  /** Trim whitespace from the value (default false) */
+  trim?: boolean;
+  /** Store the value as a number when it parses as one (default false) */
+  number?: boolean;
+}
+
 /**
  * Two-way binding for form inputs
+ * @param pulseValue - Pulse, or any object with get and set (a path inside a pulse)
  * @returns Element (chainable)
  */
 export declare function model<E extends HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
   element: E,
-  pulseValue: Pulse<string | number | boolean>
+  pulseValue: Pulse<string | number | boolean> | { get(): unknown; set(value: any): void },
+  options?: ModelOptions
 ): E;
 
 /**

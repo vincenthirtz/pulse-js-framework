@@ -13,6 +13,11 @@
 export function transformStyle(transformer, styleBlock) {
   const lines = ['// Styles'];
 
+  if (styleBlock.parseError) {
+    // Warn so users know the block's rules were dropped
+    console.warn(`[pulse] CSS parse warning: falling back to raw mode — ${styleBlock.parseError}`);
+  }
+
   if (transformer.scopeId) {
     lines.push(`const SCOPE_ID = '${transformer.scopeId}';`);
   }

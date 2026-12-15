@@ -36,7 +36,8 @@ import {
   logPreprocessorAvailability,
   extractCssFromOutput,
   removeInlineStyles,
-  processStyles,
+  createStylePreprocessor,
+  stylesResult,
   getPreprocessorOptions
 } from './shared.js';
 import { readFileSync, writeFileSync, mkdirSync } from 'fs';
@@ -83,10 +84,12 @@ export default function pulsePlugin(options = {}) {
           const source = readFileSync(args.path, 'utf8');
 
           // Compile .pulse to JavaScript
+          const stylePreprocessor = createStylePreprocessor(args.path, { sassOptions, lessOptions, stylusOptions });
           const result = compile(source, {
             runtime: 'pulse-js-framework/runtime',
             sourceMap,
-            filename: args.path
+            filename: args.path,
+            preprocessStyles: stylePreprocessor
           });
 
           if (!result.success) {
@@ -108,7 +111,7 @@ export default function pulsePlugin(options = {}) {
           const { css: extractedCss, found } = extractCssFromOutput(outputCode);
 
           if (found) {
-            const styleResult = processStyles(extractedCss, args.path, { sassOptions, lessOptions, stylusOptions });
+            const styleResult = stylesResult(stylePreprocessor, extractedCss, args.path, { sassOptions, lessOptions, stylusOptions });
 
             // Log preprocessor usage in verbose mode
             if (styleResult.preprocessor && styleResult.preprocessor !== 'none') {

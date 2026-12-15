@@ -188,6 +188,45 @@ export function processStyles(css, filePath, allOptions = {}) {
   }
 }
 
+/**
+ * Style preprocessor hook for compile(): compiles the style block's SCSS,
+ * LESS or Stylus source to CSS before the compiler scopes it.
+ * On a preprocessor error the block is kept as written. The hook remembers
+ * its last result (`hook.last`): pass it to stylesResult() to report it.
+ *
+ * @param {string} filePath - Source file path (for loadPaths)
+ * @param {{ sassOptions?: object, lessOptions?: object, stylusOptions?: object }} [allOptions]
+ * @returns {function(string): ({css: string, preprocessor: string}|null)}
+ */
+export function createStylePreprocessor(filePath, allOptions = {}) {
+  const hook = (raw) => {
+    const result = processStyles(raw, filePath, allOptions);
+    hook.last = result;
+    return result.warning ? null : result;
+  };
+  hook.last = null;
+  return hook;
+}
+
+/**
+ * Styles of a compiled file, with the preprocessor that produced them and its
+ * warning: the one the compile() hook ran on the style block, if any, else
+ * processStyles() on the compiled CSS.
+ *
+ * @param {function|null} hook - Hook from createStylePreprocessor, passed to compile()
+ * @param {string} css - CSS extracted from the compiled output
+ * @param {string} filePath - Source file path
+ * @param {{ sassOptions?: object, lessOptions?: object, stylusOptions?: object }} [allOptions]
+ * @returns {{ css: string, preprocessor: string, warning: string|null }}
+ */
+export function stylesResult(hook, css, filePath, allOptions = {}) {
+  const last = hook?.last;
+  if (last && last.preprocessor !== 'none') {
+    return { css, preprocessor: last.preprocessor, warning: last.warning };
+  }
+  return processStyles(css, filePath, allOptions);
+}
+
 // ============================================================================
 // Server Components Helpers
 // ============================================================================

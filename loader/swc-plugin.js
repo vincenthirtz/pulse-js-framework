@@ -46,7 +46,8 @@ import {
   logPreprocessorAvailability,
   extractCssFromOutput,
   removeInlineStyles,
-  processStyles,
+  createStylePreprocessor,
+  stylesResult,
   getPreprocessorOptions
 } from './shared.js';
 import { resolve, dirname } from 'path';
@@ -96,10 +97,12 @@ export default function pulsePlugin(options = {}) {
     transform(source, filePath) {
       try {
         // Compile .pulse to JavaScript
+        const stylePreprocessor = createStylePreprocessor(filePath, { sassOptions, lessOptions, stylusOptions });
         const result = compile(source, {
           runtime: 'pulse-js-framework/runtime',
           sourceMap,
-          filename: filePath
+          filename: filePath,
+          preprocessStyles: stylePreprocessor
         });
 
         if (!result.success) {
@@ -122,7 +125,7 @@ export default function pulsePlugin(options = {}) {
         const { css: rawCss, found } = extractCssFromOutput(outputCode);
 
         if (found) {
-          const styleResult = processStyles(rawCss, filePath, { sassOptions, lessOptions, stylusOptions });
+          const styleResult = stylesResult(stylePreprocessor, rawCss, filePath, { sassOptions, lessOptions, stylusOptions });
 
           if (styleResult.warning) {
             console.warn(`[Pulse SWC] ${styleResult.warning}`);

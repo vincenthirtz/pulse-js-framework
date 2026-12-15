@@ -32,7 +32,8 @@ import {
   logPreprocessorAvailability,
   extractCssFromOutput,
   removeInlineStyles,
-  processStyles,
+  createStylePreprocessor,
+  stylesResult,
   getPreprocessorOptions
 } from './shared.js';
 
@@ -102,10 +103,12 @@ export default function pulsePlugin(options = {}) {
 
       try {
         // Compile .pulse to JavaScript
+        const stylePreprocessor = createStylePreprocessor(id, { sassOptions, lessOptions, stylusOptions });
         const result = compile(source, {
           runtime: 'pulse-js-framework/runtime',
           sourceMap,
-          filename: id
+          filename: id,
+          preprocessStyles: stylePreprocessor
         });
 
         if (!result.success) {
@@ -127,7 +130,7 @@ export default function pulsePlugin(options = {}) {
           let css = extractedCss;
 
           // Preprocess if preprocessor detected and available
-          const styleResult = processStyles(css, id, { sassOptions, lessOptions, stylusOptions });
+          const styleResult = stylesResult(stylePreprocessor, css, id, { sassOptions, lessOptions, stylusOptions });
           css = styleResult.css;
 
           if (styleResult.warning) {

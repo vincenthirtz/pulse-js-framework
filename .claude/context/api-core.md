@@ -312,6 +312,8 @@ on(element, 'input', (e) => value.set(e.target.value));
 
 // model() - Two-way binding (like v-model)
 model(input, valuePulse);  // Syncs input.value <-> valuePulse
+model(input, agePulse, { lazy: true, trim: true, number: true }); // change event, trimmed, numeric
+model(input, { get: () => form.get().email, set: (email) => form.update(f => ({ ...f, email })) }); // any get/set pair
 
 // ===== Conditional & List Rendering =====
 import { when, match, list } from 'pulse-js-framework/runtime';

@@ -32,7 +32,7 @@ Parser.prototype.parseImportDeclaration = function() {
     this.expect(TokenType.AS);
     const local = this.expect(TokenType.IDENT);
     specifiers.push(new ASTNode(NodeType.ImportSpecifier, {
-      type: 'namespace',
+      kind: 'namespace',
       local: local.value,
       imported: '*'
     }));
@@ -51,7 +51,7 @@ Parser.prototype.parseImportDeclaration = function() {
       }
 
       specifiers.push(new ASTNode(NodeType.ImportSpecifier, {
-        type: 'named',
+        kind: 'named',
         local,
         imported: imported.value
       }));
@@ -66,7 +66,7 @@ Parser.prototype.parseImportDeclaration = function() {
   else if (this.is(TokenType.IDENT)) {
     const name = this.advance();
     specifiers.push(new ASTNode(NodeType.ImportSpecifier, {
-      type: 'default',
+      kind: 'default',
       local: name.value,
       imported: 'default'
     }));

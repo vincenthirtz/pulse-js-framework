@@ -82,7 +82,9 @@ The `event` object is always available in handlers.
 ### Data Binding
 
 ```pulse
-input[type=text] @model(username)     // Two-way binding
+input[type=text] @model(username)     // Two-way binding (binds the state pulse)
+input @model(form.address.city)       // A path inside a state object (updated immutably)
+input @model.lazy.trim.number(age)    // Modifiers: on change, trimmed, stored as a number
 button @bind(disabled, loading)       // Attribute binding
 div @bind(class, isActive ? "active" : "")
 ```

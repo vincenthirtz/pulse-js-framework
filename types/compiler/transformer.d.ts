@@ -11,11 +11,11 @@ import type { SourceMapGenerator, SourceMapV3 } from '../sourcemap.js';
 export interface TransformerOptions {
   /** Import path of the Pulse runtime in the generated code (default 'pulse-js-framework/runtime') */
   runtime?: string;
-  /** Accepted for compatibility; the transformer does not minify (default false) */
+  /** Minify the output: applied by compile(), ignored by the Transformer class (default false) */
   minify?: boolean;
   /** Scope CSS selectors with a unique class prefix (default true) */
   scopeStyles?: boolean;
-  /** Generate a source map (default true unless NODE_ENV is 'production') */
+  /** Generate a source map (default false; compile() never generates one when minifying) */
   sourceMap?: boolean;
   /** Original .pulse file name, recorded in the source map */
   sourceFileName?: string | null;
@@ -135,8 +135,18 @@ export declare class Transformer {
   transformExpressionString(exprStr: string): string;
   /** Generate the style injection code */
   transformStyle(styleBlock: ASTNode): string;
-  /** Flatten a nested style rule into CSS rules appended to `output` */
-  flattenStyleRule(rule: ASTNode, parentSelector: string, output: string[]): void;
+  /**
+   * Flatten a nested style rule into CSS rules appended to `output`
+   * @param atRuleWrapper - Enclosing at-rules (e.g. `@media (min-width: 600px)`), default none
+   * @param inKeyframes - Whether the rule is inside `@keyframes` (selectors are not scoped), default false
+   */
+  flattenStyleRule(
+    rule: ASTNode,
+    parentSelector: string,
+    output: string[],
+    atRuleWrapper?: string,
+    inKeyframes?: boolean
+  ): void;
   /** Scope a CSS selector with the component scope class */
   scopeStyleSelector(selector: string): string;
   /** Add the scope class to an element selector */

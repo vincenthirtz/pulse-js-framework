@@ -17,9 +17,12 @@ import { createRequire } from 'module';
 /**
  * Create a cached module loader (sync + async) for an optional dependency
  * @param {string} packageName - npm package name to load
+ * @param {function(*): boolean} isUsable - Whether a loaded value exposes the API
+ *   the compiler calls (import() of a CommonJS package gives a namespace whose
+ *   default export is the package: the namespace itself may not be usable)
  * @returns {{ loadSync, loadAsync, isAvailable, isAvailableAsync, reset }}
  */
-function createModuleLoader(packageName) {
+function createModuleLoader(packageName, isUsable) {
   let syncCache = null;
   let asyncCache = null;
 
@@ -50,7 +53,13 @@ function createModuleLoader(packageName) {
     if (asyncCache !== null) return asyncCache;
     if (syncCache !== null && syncCache !== false) return syncCache;
     try {
-      const mod = await import(packageName);
+      const ns = await import(packageName);
+      const mod = isUsable(ns) ? ns : isUsable(ns.default) ? ns.default : null;
+      if (mod === null) {
+        // Unknown module shape: the CommonJS entry, if any, decides
+        asyncCache = loadSync();
+        return asyncCache;
+      }
       syncCache = mod;
       asyncCache = mod;
       return mod;
@@ -74,9 +83,9 @@ function createModuleLoader(packageName) {
 }
 
 // Create loaders for each preprocessor
-const sassLoader = createModuleLoader('sass');
-const lessLoader = createModuleLoader('less');
-const stylusLoader = createModuleLoader('stylus');
+const sassLoader = createModuleLoader('sass', m => typeof m?.compileString === 'function');
+const lessLoader = createModuleLoader('less', m => typeof m?.render === 'function');
+const stylusLoader = createModuleLoader('stylus', m => typeof m === 'function');
 
 /**
  * Patterns that indicate SASS/SCSS syntax
@@ -382,25 +391,56 @@ export async function compileLess(less, options = {}) {
 }
 
 /**
- * Compile LESS to CSS (sync version - NOT RECOMMENDED)
- * Note: LESS is fundamentally async. This function returns null in sync contexts.
- * Use compileLess() (async) instead for proper LESS compilation.
- * @param {string} _less - LESS source code (unused in sync context)
- * @param {object} _options - Compilation options (unused in sync context)
- * @returns {{css: string, sourceMap?: object}|null} Compiled CSS or null (LESS requires async)
+ * Compile LESS to CSS (sync version)
+ * LESS renders synchronously with `syncImport` (imports are read with
+ * synchronous file system calls). A LESS plugin that works asynchronously
+ * prevents it: null is then returned, use compileLess() instead.
+ * @param {string} less - LESS source code
+ * @param {object} options - Compilation options (same as compileLess)
+ * @returns {{css: string, sourceMap?: object}|null} Compiled CSS or null if less unavailable
  */
-export function compileLessSync(_less, _options = {}) {
+export function compileLessSync(less, options = {}) {
   const lessModule = tryLoadLessSync();
 
   if (!lessModule) {
     return null;
   }
 
-  // LESS is fundamentally async and has no true sync API
-  // Return null to indicate compilation not possible in sync context
-  // The preprocessStylesSync will fall back to returning original CSS
-  console.warn('[Pulse] LESS compilation requires async context. Use preprocessStyles() instead of preprocessStylesSync()');
-  return null;
+  let done = false;
+  let output = null;
+  let failure = null;
+  lessModule.render(less, {
+    filename: options.filename || 'input.less',
+    paths: options.loadPaths || [],
+    sourceMap: options.sourceMap ? {} : undefined,
+    compress: options.compressed || false,
+    strictMath: false,
+    strictUnits: false,
+    syncImport: true,
+  }, (error, result) => {
+    done = true;
+    failure = error;
+    output = result;
+  });
+
+  if (!done) {
+    console.warn('[Pulse] LESS did not compile synchronously (asynchronous plugin?). Use preprocessStyles() instead of preprocessStylesSync()');
+    return null;
+  }
+
+  if (failure) {
+    const lessError = new Error(`LESS compilation error: ${failure.message || failure.type || 'unknown error'}`);
+    lessError.line = failure.line;
+    lessError.column = failure.column;
+    lessError.file = options.filename || failure.filename;
+    lessError.cause = failure;
+    throw lessError;
+  }
+
+  return {
+    css: output.css,
+    sourceMap: output.map ? JSON.parse(output.map) : null
+  };
 }
 
 const lessUtils = createPreprocessorUtils(lessLoader, mod => {
@@ -538,6 +578,18 @@ export function getStylusVersion() { return stylusUtils.getVersion(); }
 export function resetStylusCache() { stylusUtils.reset(); }
 
 /**
+ * Preprocessor used by forceCompile when the source has no specific syntax:
+ * the first installed one, SCSS and LESS first (plain CSS is valid in both).
+ * @returns {'sass'|'less'|'stylus'|'none'}
+ */
+function firstAvailablePreprocessor() {
+  if (isSassAvailable()) return 'sass';
+  if (isLessAvailable()) return 'less';
+  if (isStylusAvailable()) return 'stylus';
+  return 'none';
+}
+
+/**
  * Preprocess CSS - auto-detect and compile SASS, LESS, or Stylus if detected (sync)
  * Falls back to returning original CSS if preprocessor is not available
  * @param {string} css - CSS, SCSS, LESS, or Stylus source
@@ -554,6 +606,9 @@ export function preprocessStylesSync(css, options = {}) {
 
   if (preprocessor === 'auto') {
     preprocessor = detectPreprocessor(css);
+    if (preprocessor === 'none' && options.forceCompile) {
+      preprocessor = firstAvailablePreprocessor();
+    }
   }
 
   // Try SASS compilation
@@ -599,7 +654,7 @@ export function preprocessStylesSync(css, options = {}) {
 /**
  * Preprocess CSS - auto-detect and compile SASS, LESS, or Stylus if detected (async)
  * @param {string} css - CSS, SCSS, LESS, or Stylus source
- * @param {object} options - Options
+ * @param {object} options - Options (same as preprocessStylesSync)
  * @returns {Promise<{css: string, preprocessor: 'sass'|'less'|'stylus'|'none', sourceMap?: object}>}
  */
 export async function preprocessStyles(css, options = {}) {
@@ -608,6 +663,9 @@ export async function preprocessStyles(css, options = {}) {
 
   if (preprocessor === 'auto') {
     preprocessor = detectPreprocessor(css);
+    if (preprocessor === 'none' && options.forceCompile) {
+      preprocessor = firstAvailablePreprocessor();
+    }
   }
 
   // Try SASS compilation

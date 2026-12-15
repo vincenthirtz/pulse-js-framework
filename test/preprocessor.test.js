@@ -170,7 +170,7 @@ describe('SASS Integration', () => {
 
     const result = preprocessStylesSync(scss);
 
-    if (result.wasSass) {
+    if (result.preprocessor === 'sass') {
       // SASS compiled successfully
       assert.ok(result.css.includes('#646cff') || result.css.includes('646cff'));
       assert.ok(result.css.includes('20px'));
@@ -196,7 +196,7 @@ describe('SASS Integration', () => {
 
     const result = preprocessStylesSync(scss);
 
-    if (result.wasSass) {
+    if (result.preprocessor === 'sass') {
       // Check that nesting was flattened
       assert.ok(result.css.includes('.card'));
       assert.ok(result.css.includes('.card .title') || result.css.includes('.card  .title'));
@@ -220,7 +220,7 @@ describe('SASS Integration', () => {
 
     const result = preprocessStylesSync(scss);
 
-    if (result.wasSass) {
+    if (result.preprocessor === 'sass') {
       assert.ok(result.css.includes('display: flex') || result.css.includes('display:flex'));
       assert.ok(result.css.includes('align-items: center') || result.css.includes('align-items:center'));
       assert.ok(!result.css.includes('@mixin'));

@@ -8,7 +8,9 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync } fro
 import { join, extname, relative, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { compile } from '../compiler/index.js';
-import { preprocessStylesSync, isSassAvailable, getSassVersion } from '../compiler/preprocessor.js';
+import { minifyJS } from '../compiler/minify.js';
+import { isSassAvailable, getSassVersion } from '../compiler/preprocessor.js';
+import { createStylePreprocessor } from '../loader/shared.js';
 import { log } from './logger.js';
 import { createTimer, createProgressBar, formatDuration, createSpinner } from './utils/cli-ui.js';
 
@@ -195,32 +197,19 @@ function processDirectory(srcDir, outDir, progress = null) {
         if (e.code !== 'ENOENT') throw e;
         continue;
       }
+      // SCSS, LESS or Stylus in the style block is compiled before scoping
+      const stylePreprocessor = createStylePreprocessor(srcPath);
       const result = compile(source, {
         runtime: './runtime.js',
-        minify: true
+        minify: true,
+        preprocessStyles: stylePreprocessor
       });
 
       if (result.success) {
-        let code = result.code;
+        const code = result.code;
 
-        // Preprocess SASS/SCSS in style blocks if sass is available
-        if (sassAvailable) {
-          const stylesMatch = code.match(/const styles = `([\s\S]*?)`;/);
-          if (stylesMatch) {
-            try {
-              const preprocessed = preprocessStylesSync(stylesMatch[1], {
-                filename: srcPath,
-                loadPaths: [dirname(srcPath)],
-                compressed: true
-              });
-
-              if (preprocessed.wasSass) {
-                code = code.replace(stylesMatch[0], `const styles = \`${preprocessed.css}\`;`);
-              }
-            } catch (sassError) {
-              log.warn(`  SASS warning in ${file}: ${sassError.message}`);
-            }
-          }
+        if (stylePreprocessor.last?.warning) {
+          log.warn(`  ${stylePreprocessor.last.warning} (${file})`);
         }
 
         const outPath = join(outDir, file.replace('.pulse', '.js'));
@@ -318,130 +307,8 @@ function readRuntimeFile(filename) {
   return '';
 }
 
-/**
- * Minify JavaScript code (simple minification)
- * String and regex-aware: preserves content inside string and regex literals
- */
-export function minifyJS(code) {
-  // Extract strings and regexes to protect them from minification
-  const preserved = [];
-  const placeholder = '\x00PRE';
-
-  // State machine to properly handle strings and regexes
-  let result = '';
-  let i = 0;
-
-  while (i < code.length) {
-    const char = code[i];
-    const next = code[i + 1];
-
-    // Skip single-line comments
-    if (char === '/' && next === '/') {
-      while (i < code.length && code[i] !== '\n') i++;
-      continue;
-    }
-
-    // Skip multi-line comments
-    if (char === '/' && next === '*') {
-      i += 2;
-      while (i < code.length - 1 && !(code[i] === '*' && code[i + 1] === '/')) i++;
-      i += 2;
-      continue;
-    }
-
-    // Handle string literals
-    if (char === '"' || char === "'" || char === '`') {
-      const quote = char;
-      let str = char;
-      i++;
-      while (i < code.length) {
-        const c = code[i];
-        str += c;
-        if (c === '\\' && i + 1 < code.length) {
-          i++;
-          str += code[i];
-        } else if (c === quote) {
-          break;
-        }
-        i++;
-      }
-      i++;
-      preserved.push(str);
-      result += placeholder + (preserved.length - 1) + '\x00';
-      continue;
-    }
-
-    // Handle regex literals (after = : ( , [ ! & | ? ; { or keywords)
-    if (char === '/') {
-      // Look back to determine if this is a regex
-      const lookback = result.slice(-20).trim();
-      const isRegexContext = lookback === '' ||
-        /[=:(\[,!&|?;{]$/.test(lookback) ||
-        /\breturn$/.test(lookback) ||
-        /\bthrow$/.test(lookback) ||
-        /\btypeof$/.test(lookback);
-
-      if (isRegexContext && next !== '/' && next !== '*') {
-        let regex = char;
-        i++;
-        let inCharClass = false;
-        while (i < code.length) {
-          const c = code[i];
-          regex += c;
-          if (c === '\\' && i + 1 < code.length) {
-            i++;
-            regex += code[i];
-          } else if (c === '[') {
-            inCharClass = true;
-          } else if (c === ']') {
-            inCharClass = false;
-          } else if (c === '/' && !inCharClass) {
-            // End of regex, collect flags
-            i++;
-            while (i < code.length && /[gimsuvy]/.test(code[i])) {
-              regex += code[i];
-              i++;
-            }
-            break;
-          }
-          i++;
-        }
-        preserved.push(regex);
-        result += placeholder + (preserved.length - 1) + '\x00';
-        continue;
-      }
-    }
-
-    result += char;
-    i++;
-  }
-
-  // Apply minification to non-preserved parts
-  let minified = result
-    // Remove leading/trailing whitespace per line
-    .split('\n')
-    .map(line => line.trim())
-    .filter(line => line.length > 0)
-    .join('\n')
-    // Collapse multiple newlines
-    .replace(/\n{2,}/g, '\n')
-    // Remove spaces around operators
-    .replace(/\s*([{};,:])\s*/g, '$1')
-    .replace(/\s*=\s*/g, '=')
-    .replace(/\s*\(\s*/g, '(')
-    .replace(/\s*\)\s*/g, ')')
-    // Collapse remaining whitespace
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  // Restore preserved strings and regexes
-  minified = minified.replace(
-    new RegExp(placeholder.replace('\x00', '\\x00') + '(\\d+)\\x00', 'g'),
-    (_, index) => preserved[parseInt(index)]
-  );
-
-  return minified;
-}
+// minifyJS moved to the compiler (compile({ minify: true }) uses it), kept exported here
+export { minifyJS };
 
 /**
  * Copy a directory recursively

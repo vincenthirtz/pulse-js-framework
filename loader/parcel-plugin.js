@@ -38,7 +38,8 @@ import {
   logPreprocessorAvailability,
   extractCssFromOutput,
   removeInlineStyles,
-  processStyles,
+  createStylePreprocessor,
+  stylesResult,
   getPreprocessorOptions
 } from './shared.js';
 
@@ -73,10 +74,12 @@ export async function transformPulse({ asset, logger }) {
 
   try {
     // Compile .pulse to JavaScript
+    const stylePreprocessor = createStylePreprocessor(filePath, { sassOptions, lessOptions, stylusOptions });
     const result = compile(source, {
       runtime: 'pulse-js-framework/runtime',
       sourceMap,
-      filename: filePath
+      filename: filePath,
+      preprocessStyles: stylePreprocessor
     });
 
     if (!result.success) {
@@ -94,7 +97,7 @@ export async function transformPulse({ asset, logger }) {
     const { css: extractedCss, found } = extractCssFromOutput(outputCode);
 
     if (found && extractCss) {
-      const styleResult = processStyles(extractedCss, filePath, { sassOptions, lessOptions, stylusOptions });
+      const styleResult = stylesResult(stylePreprocessor, extractedCss, filePath, { sassOptions, lessOptions, stylusOptions });
 
       // Log preprocessor usage in verbose mode
       if (styleResult.preprocessor && styleResult.preprocessor !== 'none') {

@@ -28,6 +28,19 @@ export interface CompileOptions extends Omit<TransformerOptions, 'sourceContent'
    * `//# sourceMappingURL=data:...` comment (requires `sourceMap: true`)
    */
   inlineSourceMap?: boolean;
+  /**
+   * Compile the style block's source (SCSS, LESS, Stylus) to CSS before it is
+   * scoped. Return null, or `preprocessor: 'none'`, to keep the block as
+   * written. Build tools pass a function built on `preprocessStylesSync`
+   * (pulse-js-framework/compiler/preprocessor); the compiler itself does not
+   * load preprocessors.
+   */
+  preprocessStyles?: (
+    source: string,
+    context: { filename: string | null }
+  ) => { css: string; preprocessor: string } | null;
+  /** Source file name, passed to preprocessStyles (sourceFileName is used first) */
+  filename?: string;
 }
 
 /** Compilation error reported by {@link compile} */

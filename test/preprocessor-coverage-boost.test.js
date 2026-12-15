@@ -164,31 +164,31 @@ describe('preprocessor - detectPreprocessor priority', () => {
   });
 });
 
-describe('preprocessor - compileLessSync returns null', () => {
+describe('preprocessor - compileLessSync', () => {
   test.beforeEach(() => resetPreprocessorCaches());
   test.afterEach(() => resetPreprocessorCaches());
 
-  test('compileLessSync always returns null when LESS unavailable', () => {
-    // If the `less` package is not installed, tryLoadLessSync returns false
-    // and compileLessSync should return null.
+  test('compiles synchronously when LESS is installed, returns null otherwise', () => {
+    const result = compileLessSync('@color: red; .foo { color: @color; }');
     if (isLessAvailable()) {
-      // LESS is installed in this environment — the sync stub still returns null
-      // because LESS has no true synchronous compilation API.
-      const result = compileLessSync('@color: red; .foo { color: @color; }');
-      assert.strictEqual(result, null,
-        'compileLessSync must always return null (LESS is async-only)');
+      assert.match(result.css, /\.foo\s*\{\s*color:\s*red;?\s*\}/);
     } else {
-      // LESS not installed — should also return null
-      const result = compileLessSync('@color: red; .foo { color: @color; }');
-      assert.strictEqual(result, null,
-        'compileLessSync must return null when LESS is not installed');
+      assert.strictEqual(result, null);
     }
   });
 
-  test('compileLessSync returns null even with valid LESS code', () => {
-    // Regardless of whether less is installed, the sync path is a no-op
+  test('compiles mixins synchronously', (t) => {
+    if (!isLessAvailable()) return t.skip('less is not installed');
     const result = compileLessSync('.mixin() { padding: 10px; } .btn { .mixin(); }');
-    assert.strictEqual(result, null);
+    assert.match(result.css, /\.btn\s*\{\s*padding:\s*10px;?\s*\}/);
+  });
+
+  test('reports LESS errors with context', (t) => {
+    if (!isLessAvailable()) return t.skip('less is not installed');
+    assert.throws(
+      () => compileLessSync('.foo { color: @missing; }', { filename: 'Card.less' }),
+      (err) => /LESS compilation error: .*@missing/.test(err.message) && err.file === 'Card.less'
+    );
   });
 });
 

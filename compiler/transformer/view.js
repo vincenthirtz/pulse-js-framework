@@ -708,7 +708,7 @@ export function transformElement(transformer, node, indent) {
 
   // Chain model directives for two-way binding
   for (const directive of modelDirectives) {
-    const binding = transformExpression(transformer, directive.binding);
+    const binding = transformModelTarget(transformer, directive.binding);
     const modifiers = directive.modifiers || [];
 
     // Build options from modifiers
@@ -1158,6 +1158,49 @@ export function transformEventDirective(transformer, node, indent) {
   }
 
   return `/* event: ${safeEventName} -> ${handler} */`;
+}
+
+/**
+ * Code of what @model binds to: model() reads it with get() and writes it with
+ * set(), so it must be the pulse itself, not its value.
+ * - `@model(name)` binds the state (or prop) pulse `name`
+ * - `@model(user.email)` / `@model(rows[i].label)` bind a path inside a state
+ *   pulse: get() reads it, set() replaces the pulse value with a copy in which
+ *   only that path changed (the pulse is notified, objects are not mutated)
+ * - anything else (an imported pulse, a store field...) is passed as written
+ * @param {Object} transformer - Transformer instance
+ * @param {Object} node - Binding expression node
+ * @returns {string} JavaScript code
+ */
+export function transformModelTarget(transformer, node) {
+  if (node.type === NodeType.Identifier) {
+    return node.name;
+  }
+
+  // Collect the path of a member chain rooted at a state variable
+  const keys = [];
+  let current = node;
+  while (current.type === NodeType.MemberExpression) {
+    keys.unshift(current.computed
+      ? transformExpression(transformer, current.property)
+      : JSON.stringify(current.property));
+    current = current.object;
+  }
+  if (current.type !== NodeType.Identifier || !transformer.stateVars.has(current.name) || keys.length === 0) {
+    return transformExpression(transformer, node);
+  }
+
+  const root = current.name;
+  const keyDecls = keys.map((key, i) => `k${i} = ${key}`).join(', ');
+  const copy = (expr) => `(Array.isArray(${expr}) ? [...${expr}] : { ...${expr} })`;
+  const steps = [];
+  for (let i = 0; i < keys.length - 1; i++) {
+    steps.push(`t = t[k${i}] = ${copy(`t[k${i}]`)};`);
+  }
+  const read = keys.map((_, i) => `[k${i}]`).join('');
+  // Keys are evaluated once per access (a computed key may read other pulses)
+  return `{ get: () => { const ${keyDecls}; return ${root}.get()${read}; }, ` +
+    `set: (v) => { const ${keyDecls}; ${root}.update((o) => { const r = ${copy('o')}; let t = r; ${steps.join(' ')} t[k${keys.length - 1}] = v; return r; }); } }`;
 }
 
 /**

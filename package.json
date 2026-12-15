@@ -318,6 +318,7 @@
     "test:cli-release-coverage": "node --test test/cli-release-coverage.test.js",
     "test:cli-ui": "node test/cli-ui.test.js",
     "test:compiler": "node test/compiler.test.js",
+    "test:compiler-correctness": "node --test test/compiler-correctness.test.js",
     "test:compiler-deep-coverage": "node --test test/compiler-deep-coverage.test.js",
     "test:context": "node test/context.test.js",
     "test:context-stress": "node test/context-stress.test.js",
@@ -496,7 +497,10 @@
     "@vue/reactivity": "3.5.47",
     "alien-signals": "3.2.1",
     "esbuild": "0.28.2",
+    "less": "4.9.1",
+    "sass": "1.109.0",
     "signal-polyfill": "0.2.3",
+    "stylus": "0.64.0",
     "typescript": "7.0.2"
   }
 }

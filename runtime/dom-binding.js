@@ -216,13 +216,30 @@ export function on(element, event, handler, options) {
  * to prevent memory leaks when the element is removed from the DOM.
  *
  * @param {HTMLElement} element - Form element (input, select, textarea)
- * @param {Pulse} pulseValue - Pulse signal for two-way binding
+ * @param {Pulse|{get: function(): *, set: function(*): void}} pulseValue - Pulse
+ *   (or any object with get and set) bound to the element
+ * @param {Object} [options] - Modifiers (`@model.lazy.trim.number` in .pulse files)
+ * @param {boolean} [options.lazy] - Update on change instead of on every input
+ * @param {boolean} [options.trim] - Trim whitespace from the value
+ * @param {boolean} [options.number] - Store the value as a number when it parses as one
  * @returns {HTMLElement} The element for chaining
  */
-export function model(element, pulseValue) {
+export function model(element, pulseValue, options = {}) {
   const dom = getAdapter();
   const tagName = dom.getTagName(element);
   const type = dom.getInputType(element);
+  const { lazy = false, trim = false, number = false } = options;
+
+  // Value typed in the element -> value stored in the pulse
+  const fromElement = (raw) => {
+    let value = raw;
+    if (trim && typeof value === 'string') value = value.trim();
+    if (number && typeof value === 'string' && value.trim() !== '') {
+      const parsed = Number(value);
+      if (!Number.isNaN(parsed)) value = parsed;
+    }
+    return value;
+  };
 
   if (tagName === 'input' && (type === 'checkbox' || type === 'radio')) {
     // Checkbox/Radio
@@ -237,19 +254,24 @@ export function model(element, pulseValue) {
     effect(() => {
       dom.setProperty(element, 'value', pulseValue.get());
     });
-    const handler = () => pulseValue.set(dom.getProperty(element, 'value'));
+    const handler = () => pulseValue.set(fromElement(dom.getProperty(element, 'value')));
     dom.addEventListener(element, 'change', handler);
     onCleanup(() => dom.removeEventListener(element, 'change', handler));
   } else {
     // Text input, textarea, etc.
     effect(() => {
-      if (dom.getProperty(element, 'value') !== pulseValue.get()) {
-        dom.setProperty(element, 'value', pulseValue.get());
+      const value = pulseValue.get();
+      const shown = dom.getProperty(element, 'value');
+      // Leave what the user typed alone when it already means this value
+      // ("1.50" for 1.5, "  a " for "a"): rewriting it would move the caret
+      if (shown !== value && fromElement(shown) !== value) {
+        dom.setProperty(element, 'value', value);
       }
     });
-    const handler = () => pulseValue.set(dom.getProperty(element, 'value'));
-    dom.addEventListener(element, 'input', handler);
-    onCleanup(() => dom.removeEventListener(element, 'input', handler));
+    const event = lazy ? 'change' : 'input';
+    const handler = () => pulseValue.set(fromElement(dom.getProperty(element, 'value')));
+    dom.addEventListener(element, event, handler);
+    onCleanup(() => dom.removeEventListener(element, event, handler));
   }
 
   return element;

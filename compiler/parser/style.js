@@ -37,10 +37,11 @@ Parser.prototype.parseStyleBlock = function() {
     }
   }
 
-  this.expect(TokenType.RBRACE);
+  const endBrace = this.expect(TokenType.RBRACE);
 
-  // Reconstruct raw CSS from tokens for preprocessor
-  const rawCSS = this.reconstructCSS(rawTokens);
+  // Raw CSS for preprocessors: the exact source text when available (Stylus
+  // and SASS indented syntax depend on whitespace), else rebuilt from tokens
+  const rawCSS = this.sourceBetween(startBrace, endBrace) ?? this.reconstructCSS(rawTokens);
 
   // Try to parse as structured CSS (will work for plain CSS)
   // If parsing fails, fall back to raw mode for preprocessors
@@ -59,8 +60,8 @@ Parser.prototype.parseStyleBlock = function() {
     // Parsing failed - likely preprocessor syntax (LESS/SASS/Stylus)
     parseError = error;
     rules = []; // Clear any partial parse
-    // Warn so users know structured CSS parsing fell back to raw mode
-    console.warn(`[pulse] CSS parse warning: falling back to raw mode — ${error.message}`);
+    // The transformer warns if the block is still unparsed when compiled
+    // (a style preprocessor may turn it into plain CSS first)
   }
 
   // Restore position to after the closing }
@@ -71,6 +72,23 @@ Parser.prototype.parseStyleBlock = function() {
     raw: rawCSS,
     parseError: parseError ? parseError.message : null
   });
+};
+
+/**
+ * Source text between two brace tokens, common indentation removed, or null
+ * when the source is not known
+ * @param {Token} open - Opening brace
+ * @param {Token} close - Closing brace
+ * @returns {string|null}
+ */
+Parser.prototype.sourceBetween = function(open, close) {
+  const start = this.offsetOf(open);
+  const end = this.offsetOf(close);
+  if (start < 0 || end < 0 || this.source[start] !== '{' || this.source[end] !== '}') return null;
+  const lines = this.source.slice(start + 1, end).replace(/\r\n/g, '\n').split('\n');
+  const indents = lines.filter(line => line.trim() !== '').map(line => line.match(/^[ \t]*/)[0].length);
+  const indent = indents.length > 0 ? Math.min(...indents) : 0;
+  return lines.map(line => line.slice(indent)).join('\n').trim();
 };
 
 /**
