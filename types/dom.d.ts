@@ -34,12 +34,31 @@ export interface ParsedSelector {
  */
 export declare function parseSelector(selector: string): ParsedSelector;
 
+/** Attribute value: static, or a getter for a reactive attribute */
+export type AttributeValue = string | number | boolean | null | undefined;
+
+/**
+ * Attributes object accepted as first child of el():
+ * `on*` functions are event listeners, other functions reactive attributes,
+ * true is a boolean attribute, false/null/undefined are skipped.
+ */
+export type ElementAttributes = Record<string, AttributeValue | (() => AttributeValue) | ((event: any) => unknown)>;
+
 /**
  * Create element from CSS selector syntax
  * @example el('div.container#main', 'Hello')
  * @example el('input[type=text][placeholder=Name]')
+ * @example el('a', { href: '/docs', onclick: track }, 'Docs')
  */
+export declare function el(selector: string, attributes: ElementAttributes, ...children: Child[]): HTMLElement;
 export declare function el(selector: string, ...children: Child[]): HTMLElement;
+
+/**
+ * Wrap a static subtree factory: built once per DOM adapter with el(), then
+ * cloned (cloneNode(true)) on later calls. Used by the compiler for fully
+ * static parts of views.
+ */
+export declare function staticNode<N extends Node>(factory: () => N): () => N;
 
 /**
  * Create reactive text node

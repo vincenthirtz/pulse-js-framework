@@ -52,6 +52,9 @@ export class Transformer {
     this.propDefaults = new Map();
     this.actionNames = new Set();
     this.importedComponents = new Map();
+    // Hoisted static subtrees (staticNode declarations), filled by the view transform
+    this.staticTemplates = [];
+    this._inStaticTemplate = false;
     this.scopeId = this.options.scopeStyles ? generateScopeId() : null;
     this.directive = this.ast.directive || null;  // 'use client' | 'use server' | null
     this.componentId = this.ast.page?.name || 'Component';
@@ -200,6 +203,7 @@ export class Transformer {
 
     // Imports (runtime + user imports) - after extraction so we know what to import
     parts.push(generateImports(this));
+    const importsIndex = parts.length - 1;
 
     // Store (must come before router so $store is available to guards)
     if (this.ast.store) {
@@ -239,6 +243,14 @@ export class Transformer {
         ? 'return (options) => {\n  const node = render(options);\n  init();\n  return node;\n};\n}'
         : 'return render;\n}');
       parts.push('// Each render() call creates an independent instance\nfunction render(options) {\n  return __setup()(options);\n}');
+    }
+
+    // Static subtrees found by the view transform: declared at module level
+    // (shared by all instances), right after the imports
+    if (this.staticTemplates.length > 0) {
+      parts[importsIndex] += `\nimport { staticNode } from '${this.options.runtime}';`;
+      parts.splice(importsIndex + 1, 0,
+        '// Static subtrees (built once, then cloned)\n' + this.staticTemplates.join('\n'));
     }
 
     // Style

@@ -29,6 +29,7 @@ const testGroups = {
     'test:suspense',
     'test:local-first',
     'test:element',
+    'test:static-templates',
   ],
   dom: [
     'test:dom',

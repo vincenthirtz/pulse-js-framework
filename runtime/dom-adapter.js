@@ -363,6 +363,9 @@ export class BrowserDOMAdapter {
  * Simple mock node for testing without a browser environment.
  * Provides minimal DOM-like interface for unit tests.
  */
+/** MockNode fields that cloneNode() does not copy */
+const MOCK_TREE_KEYS = new Set(['parentNode', 'childNodes', 'nextSibling', 'previousSibling', '_eventListeners', '_document']);
+
 export class MockNode {
   constructor(type, data = '') {
     this.nodeType = type;
@@ -377,6 +380,32 @@ export class MockNode {
 
   get firstChild() {
     return this.childNodes[0] || null;
+  }
+
+  /**
+   * Copy the node (and its subtree when deep), without tree links or listeners.
+   * @param {boolean} [deep=false]
+   * @returns {MockNode}
+   */
+  cloneNode(deep = false) {
+    const copy = Object.create(Object.getPrototypeOf(this));
+    for (const key of Object.keys(this)) {
+      if (MOCK_TREE_KEYS.has(key)) continue;
+      const value = this[key];
+      if (value instanceof Map) copy[key] = new Map(value);
+      else if (Array.isArray(value)) copy[key] = value.slice();
+      else if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) copy[key] = { ...value };
+      else copy[key] = value;
+    }
+    copy.parentNode = null;
+    copy.childNodes = [];
+    copy.nextSibling = null;
+    copy.previousSibling = null;
+    copy._eventListeners = new Map();
+    if (deep) {
+      for (const child of this.childNodes) copy.appendChild(child.cloneNode(true));
+    }
+    return copy;
   }
 
   appendChild(child) {

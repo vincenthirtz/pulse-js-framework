@@ -73,6 +73,9 @@ import { delegate, delegatedList } from './dom-event-delegate.js';
 // Virtual scrolling (#59)
 import { virtualList } from './dom-virtual-list.js';
 
+// Static subtree cloning (compiler output)
+import { staticNode } from './dom-static.js';
+
 // =============================================================================
 // INITIALIZE CONTEXT UTILITIES FOR COMPONENT FACTORY
 // =============================================================================
@@ -152,7 +155,10 @@ export {
   delegatedList,
 
   // Virtual scrolling (#59)
-  virtualList
+  virtualList,
+
+  // Static subtree cloning (compiler output)
+  staticNode
 };
 
 // =============================================================================

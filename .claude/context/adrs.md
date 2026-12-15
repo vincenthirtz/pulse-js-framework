@@ -41,7 +41,7 @@ Each lot is shippable on its own (code, node:test tests, .d.ts, export map, docs
 | 3 | Native animated navigation | Router integration of the View Transitions API, with reduced-motion fallback | Done |
 | 4 | Local-first state | Cross-tab sync (BroadcastChannel), offline queue, optimistic mutations with rollback | Done |
 | 5 | Web Components output | `@element` in .pulse compiles to a custom element (props/attributes, events, shadow DOM styles) | Done |
-| 6 | Template-cloning compiler | Static subtrees emitted as `<template>` + `cloneNode`, fine-grained bindings only on dynamic parts | Planned |
+| 6 | Template-cloning compiler | Static subtrees emitted as `<template>` + `cloneNode`, fine-grained bindings only on dynamic parts | Done (fully static subtrees) |
 | 7 | Islands | `@island` with hydration strategies (load, idle, visible, media); zero JS for static parts | Planned |
 | 8 | AI-native tooling | `pulse mcp` (MCP stdio server: compile, lint, docs, scaffold) and generated `llms.txt` | Planned |
 | 9 | Complete types | Close the 557 known gaps in test/types/export-gaps.json, declarations for untyped entry points | Planned |

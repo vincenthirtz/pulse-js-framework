@@ -232,7 +232,9 @@ el('ul', [
   el('li', 'Item 3')
 ])
 
-// Attributes object (when first child is plain object)
+// Attributes object (when first child is plain object): on* functions = listeners,
+// other functions = reactive attributes, true = boolean attribute, false/null = skipped,
+// class is added to the selector classes; values go through safeSetAttribute
 el('input', { type: 'email', placeholder: 'Enter email' })
 el('button', { disabled: true, onclick: handleClick }, 'Submit')
 

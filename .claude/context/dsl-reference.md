@@ -139,7 +139,7 @@ import { defineElement, isValidElementName } from 'pulse-js-framework/runtime/el
 
 defineElement('x-greeting', ({ props, slots, host, emit }) => {
   const name = useProp(props, 'name', 'world');
-  return el('button', text(() => `Hello ${name.get()}`), { onclick: () => emit('greet', name.get()) });
+  return el('button', { onclick: () => emit('greet', name.get()) }, text(() => `Hello ${name.get()}`));
 }, {
   props: { name: String, count: 0, open: { type: Boolean, reflect: true }, tags: { type: Array, default: [] } },
   styles: 'button { font: inherit }',

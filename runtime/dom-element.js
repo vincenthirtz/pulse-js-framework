@@ -295,15 +295,72 @@ export function el(selector, ...children) {
     safeSetAttribute(element, key, value, {}, dom);
   }
 
+  // Optional attributes object as first child: el('a', { href: '/docs' }, 'Docs')
+  let content = children;
+  if (children.length > 0 && isAttributesObject(children[0], dom)) {
+    applyAttributesObject(element, children[0], dom);
+    content = children.slice(1);
+  }
+
   // Apply automatic ARIA attributes based on element type
   applyAutoAria(element, config.tag, config.attrs, dom);
 
   // Process children
-  for (const child of children) {
+  for (const child of content) {
     appendChild(element, child);
   }
 
   return element;
+}
+
+/**
+ * Whether an el() argument is an attributes object (plain object, not a node).
+ * @private
+ */
+function isAttributesObject(value, dom) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  if (dom.isNode(value) || value.nodeType !== undefined) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Apply an el() attributes object, with the same semantics as hydration:
+ * `on*` functions become listeners, other functions reactive attributes;
+ * static values are set safely (true -> boolean attribute, false/null skipped).
+ * @private
+ */
+function applyAttributesObject(element, attrs, dom) {
+  for (const [key, value] of Object.entries(attrs)) {
+    if (typeof value === 'function') {
+      if (key.startsWith('on') && key.length > 2) {
+        dom.addEventListener(element, key.slice(2).toLowerCase(), value);
+      } else {
+        effect(() => setAttributeValue(element, key, value(), dom));
+      }
+    } else {
+      setAttributeValue(element, key, value, dom);
+    }
+  }
+}
+
+/**
+ * Set one attribute value from an attributes object.
+ * @private
+ */
+function setAttributeValue(element, key, value, dom) {
+  if (key === 'class' || key === 'className') {
+    const base = element._pulseBaseClass ?? (element._pulseBaseClass = dom.getProperty(element, 'className') || '');
+    const extra = value === null || value === undefined || value === false ? '' : String(value);
+    dom.setProperty(element, 'className', [base, extra].filter(Boolean).join(' '));
+    return;
+  }
+  if (value === null || value === undefined || value === false) {
+    dom.removeAttribute(element, key);
+    return;
+  }
+  // Use safeSetAttribute to prevent XSS via event handlers and javascript: URLs
+  safeSetAttribute(element, key, value === true ? '' : String(value), {}, dom);
 }
 
 /**

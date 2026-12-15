@@ -276,7 +276,7 @@ user.mutate(u => ({ ...u, name: 'Ada' }));  // optimistic, cancels the pending l
 // Suspense: content rendered once; fallback while ITS resources load (all of them)
 Suspense({
   fallback: () => el('.spinner'),
-  error: (err, retry) => el('button', `Retry (${err.message})`, { onclick: retry })
+  error: (err, retry) => el('button', { onclick: retry }, `Retry (${err.message})`)
 }, () => UserCard(user));
 // Resources attach to the boundary active when they are CREATED (synchronously in content()).
 

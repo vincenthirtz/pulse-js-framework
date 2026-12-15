@@ -114,6 +114,24 @@ async function search(query) {
 }
 ```
 
+### Static Subtree Cloning (compiler + dom-static.js)
+
+The compiler hoists every fully static view subtree (no directives, events, bindings, interpolations, components, slots or control flow; at least 2 elements) to module level:
+
+```javascript
+// Generated
+import { staticNode } from 'pulse-js-framework/runtime';
+const _static0 = staticNode(() => el('header.hero', el('h1', "Welcome"), el('p.lead', "Intro")));
+function render() { return el('main', _static0(), el('h2', text(() => `Hi ${name.get()}`))); }
+```
+
+- `staticNode(factory)`: first call (per DOM adapter) builds the subtree with `el()`, so auto-ARIA and attribute sanitization are unchanged, and keeps a pristine copy; later calls return `cloneNode(true)` (no selector parsing, no per-element creation).
+- Shared by all instances (module level, also for `@element` components).
+- Falls back to the factory while hydrating, or when nodes cannot be cloned. `MockNode.cloneNode()` exists, so SSR benefits too.
+- `configureA11y()` changes after the first render of a subtree do not apply to its clones.
+- Disable with the compiler option `staticTemplates: false`.
+- Output HTML is identical with and without cloning (tested via renderToString).
+
 ## Internal Algorithms
 
 ### LIS Algorithm (dom-list.js)

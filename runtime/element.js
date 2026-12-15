@@ -20,7 +20,7 @@
  *
  * defineElement('x-greeting', ({ props, emit }) => {
  *   const name = useProp(props, 'name', 'world');
- *   return el('button', () => `Hello ${name.get()}`, { onclick: () => emit('greet', name.get()) });
+ *   return el('button', { onclick: () => emit('greet', name.get()) }, () => `Hello ${name.get()}`);
  * }, { props: { name: String } });
  *
  * // <x-greeting name="Ada"></x-greeting>

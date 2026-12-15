@@ -555,6 +555,21 @@ export function transformElement(transformer, node, indent) {
     return transformComponentCall(transformer, node, indent);
   }
 
+  // Fully static subtree: hoisted, built once with el() and cloned afterwards
+  if (transformer.options.staticTemplates !== false && !transformer._inStaticTemplate &&
+      countStaticElements(node) >= STATIC_TEMPLATE_MIN_ELEMENTS) {
+    transformer._inStaticTemplate = true;
+    let code;
+    try {
+      code = transformElement(transformer, node, 2).trim();
+    } finally {
+      transformer._inStaticTemplate = false;
+    }
+    const name = `_static${transformer.staticTemplates.length}`;
+    transformer.staticTemplates.push(`const ${name} = staticNode(() => ${code});`);
+    return `${pad}${name}()`;
+  }
+
   // Extract all attributes from selector (static and dynamic)
   let { cleanSelector, staticAttrs, dynamicAttrs } = extractDynamicAttributes(node.selector);
 
@@ -748,6 +763,36 @@ export function transformElement(transformer, node, indent) {
   }
 
   return result;
+}
+
+/** Minimum number of elements for a static subtree to be cloned */
+const STATIC_TEMPLATE_MIN_ELEMENTS = 2;
+
+/**
+ * Count the elements of a fully static subtree: no directives, dynamic
+ * attributes, interpolations, components, slots or control flow.
+ * @param {Object} node - View node
+ * @returns {number} Element count, or -1 if anything is dynamic
+ */
+function countStaticElements(node) {
+  if (node.type === NodeType.TextNode) {
+    return node.parts.every(part => typeof part === 'string') ? 0 : -1;
+  }
+  if (node.type !== NodeType.Element) return -1;
+  if (node.directives && node.directives.length > 0) return -1;
+  // Components (any capitalized tag) and interpolated selectors are dynamic
+  if (/^[A-Z]/.test(node.selector) || node.selector.includes('{')) return -1;
+  if (extractDynamicAttributes(node.selector).dynamicAttrs.length > 0) return -1;
+  for (const text of node.textContent) {
+    if (!text.parts.every(part => typeof part === 'string')) return -1;
+  }
+  let count = 1;
+  for (const child of node.children) {
+    const childCount = countStaticElements(child);
+    if (childCount < 0) return -1;
+    count += childCount;
+  }
+  return count;
 }
 
 /**

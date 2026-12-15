@@ -293,7 +293,7 @@ Detailed API documentation is in `.claude/context/`. These are **never loaded au
 | `api-animation-persistence-sse.md` | animate, useTransition, useSpring, stagger, configureAnimations, withPersistence, createLocalStorageAdapter, createIndexedDBAdapter, createSSE, useSSE, syncTabs, createOfflineQueue, optimistic | Working on animations, client-side persistence, or Server-Sent Events |
 | `getting-started.md` | Quick Start, First App tutorial, Testing tutorial | Onboarding or creating examples |
 | `export-map.md` | All import paths for every module | Checking correct import paths |
-| `performance-algorithms.md` | batch(), computed lazy/eager, LIS algorithm, LRU cache, effect cleanup | Optimizing performance or understanding internals |
+| `performance-algorithms.md` | batch(), computed lazy/eager, LIS algorithm, LRU cache, effect cleanup, static subtree cloning | Optimizing performance or understanding internals |
 | `error-reference.md` | Compiler, runtime, lint, a11y, and form error codes | Debugging errors or writing validators |
 | `css-preprocessors.md` | SASS/SCSS, LESS, Stylus syntax, detection, compilation API | Working on CSS preprocessor support |
 | `dsl-reference.md` | .pulse DSL syntax, blocks, directives, slots, router/store blocks, expressions | Working on .pulse files or compiler |

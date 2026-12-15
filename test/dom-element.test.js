@@ -1099,3 +1099,66 @@ describe('A11y Config Combinations', () => {
     resetA11yConfig();
   });
 });
+
+// =============================================================================
+// Attributes object (first child): el('a', { href: '/docs' }, 'Docs')
+// =============================================================================
+
+describe('el() attributes object', () => {
+  beforeEach(() => resetA11yConfig());
+
+  test('sets static attributes; true is a boolean attribute, false/null are skipped', () => {
+    const input = el('input', { name: 'email', required: true, disabled: false, placeholder: null });
+    assert.strictEqual(input.getAttribute('name'), 'email');
+    assert.strictEqual(input.getAttribute('required'), '');
+    assert.strictEqual(input.hasAttribute('disabled'), false);
+    assert.strictEqual(input.hasAttribute('placeholder'), false);
+  });
+
+  test('applies attributes before auto-ARIA (a link with href stays a link)', () => {
+    const link = el('a', { href: '/docs' }, 'Docs');
+    assert.strictEqual(link.getAttribute('href'), '/docs');
+    assert.strictEqual(link.hasAttribute('role'), false);
+    assert.strictEqual(link.textContent, 'Docs');
+  });
+
+  test('on* functions become event listeners', () => {
+    let clicks = 0;
+    const button = el('button', { onclick: () => clicks++ }, 'Go');
+    button.click();
+    assert.strictEqual(clicks, 1);
+    assert.strictEqual(button.hasAttribute('onclick'), false);
+  });
+
+  test('other functions are reactive attributes', async () => {
+    const { pulse } = await import('../runtime/pulse.js');
+    const label = pulse('Open');
+    const button = el('button', { 'aria-label': () => label.get() });
+    assert.strictEqual(button.getAttribute('aria-label'), 'Open');
+    label.set('Close');
+    assert.strictEqual(button.getAttribute('aria-label'), 'Close');
+    label.set(null);
+    assert.strictEqual(button.hasAttribute('aria-label'), false);
+  });
+
+  test('class values are added to the selector classes', async () => {
+    const { pulse } = await import('../runtime/pulse.js');
+    const active = pulse(true);
+    const item = el('li.item', { class: () => (active.get() ? 'active' : '') });
+    assert.strictEqual(item.className, 'item active');
+    active.set(false);
+    assert.strictEqual(item.className, 'item');
+  });
+
+  test('keeps XSS protections (javascript: URLs, inline handler strings)', () => {
+    const link = el('a', { href: 'javascript:alert(1)', onclick: 'alert(1)' }, 'x');
+    assert.ok(!String(link.getAttribute('href') ?? '').startsWith('javascript:'));
+    assert.strictEqual(link.hasAttribute('onclick'), false);
+  });
+
+  test('a node or an array as first child is content, not attributes', () => {
+    const span = el('span', 'inner');
+    const box = el('div', span, ['a', 'b']);
+    assert.strictEqual(box.childNodes.length, 3);
+  });
+});
