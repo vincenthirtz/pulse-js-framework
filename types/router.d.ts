@@ -327,3 +327,173 @@ export declare function lazy(
  * link.addEventListener('mouseenter', () => preload(DashboardLazy));
  */
 export declare function preload(lazyHandler: LazyRouteHandler): Promise<void>;
+
+// =============================================================================
+// Standalone navigation hooks and history helpers
+// =============================================================================
+
+/**
+ * Run a callback before leaving the current route (on the active router);
+ * return false to block the navigation. Returns an unsubscribe function.
+ */
+export declare function onBeforeLeave(
+  callback: (to: NavigationTarget, from: NavigationTarget) => boolean | void | Promise<boolean | void>
+): () => void;
+
+/** Run a callback after each navigation. Returns an unsubscribe function. */
+export declare function onAfterEnter(callback: (to: NavigationTarget) => void): () => void;
+
+/** Go back one history entry; resolves after the navigation */
+export declare function back(): Promise<void>;
+
+/** Go forward one history entry; resolves after the navigation */
+export declare function forward(): Promise<void>;
+
+/** Move through history (negative: back); resolves after the navigation */
+export declare function go(delta: number): Promise<void>;
+
+/** Save the scroll position, then resolve on the next popstate (or a timeout) */
+export declare function saveScrollAndWaitForPopState(): Promise<void>;
+
+/** Scroll position store used by the router */
+export interface ScrollManager {
+  saveScrollPosition(path: string): void;
+  getScrollPosition(path: string): { x: number; y: number } | undefined;
+  persistScrollPositions(): void;
+}
+
+/** Create a scroll position store (persisted in sessionStorage with persist: true) */
+export declare function createScrollManager(options?: { persist?: boolean; persistKey?: string }): ScrollManager;
+
+/** Apply the scroll behavior after a navigation (top of the page by default) */
+export declare function handleScroll(
+  to: NavigationTarget,
+  from: NavigationTarget,
+  savedPosition: ScrollPosition | null,
+  scrollBehavior?: ScrollBehaviorFn | null
+): void;
+
+/** Outcome of a middleware chain */
+export interface MiddlewareResult {
+  aborted: boolean;
+  redirectPath: string | null;
+  meta: Record<string, unknown>;
+}
+
+/** Compose middlewares into a runner (used by the router) */
+export declare function createMiddlewareRunner(
+  middlewares: MiddlewareFn[]
+): (context: { to: NavigationTarget; from: NavigationTarget }) => Promise<MiddlewareResult>;
+
+// =============================================================================
+// Route utilities
+// =============================================================================
+
+/** Compiled route pattern */
+export interface ParsedPattern {
+  regex: RegExp;
+  paramNames: string[];
+}
+
+/** Compile a pattern such as '/users/:id' or '/files/*path' */
+export declare function parsePattern(pattern: string): ParsedPattern;
+
+/** Route configuration in its normalized form */
+export interface NormalizedRoute {
+  pattern: string;
+  handler: RouteHandler | undefined;
+  meta: RouteMeta;
+  beforeEnter: NavigationGuard | null;
+  children: Routes | null;
+  redirect?: string | null;
+  alias?: string | string[] | null;
+  layout?: unknown;
+  group?: boolean;
+}
+
+/** Normalize a route handler or definition */
+export declare function normalizeRoute(pattern: string, config: RouteHandler | RouteDefinition | (() => unknown)): NormalizedRoute;
+
+/** Match a path against a pattern: the decoded params, or null */
+export declare function matchRoute(pattern: string, path: string): Record<string, string> | null;
+
+/**
+ * Parse a query string (with or without '?'). With typed: true, numbers and
+ * booleans are converted. Oversized queries are truncated.
+ */
+export declare function parseQuery(
+  search: string,
+  options?: { typed?: boolean }
+): Record<string, string | number | boolean | Array<string | number | boolean>>;
+
+/** Build a query string (without '?'); arrays repeat the key, null and undefined are skipped */
+export declare function buildQueryString(query: Record<string, unknown>): string;
+
+// =============================================================================
+// Server Components navigation (PSC)
+// =============================================================================
+
+/** Options for fetching a Server Components payload */
+export interface PSCFetchOptions {
+  /** Query parameters */
+  query?: Record<string, string>;
+  signal?: AbortSignal;
+}
+
+/** Options for navigatePSC() and prefetchPSC() */
+export interface PSCNavigateOptions extends PSCFetchOptions {
+  /** Cache key (default: url + query) */
+  cacheKey?: string;
+  /** Age after which a cached payload is fetched again, in ms (default 60000) */
+  staleTime?: number;
+}
+
+/** LRU cache of Server Components payloads */
+export interface PSCCache {
+  readonly size: number;
+  maxSize: number;
+  get(key: string): { payload: unknown; timestamp: number } | null;
+  set(key: string, value: { payload: unknown; timestamp: number }): void;
+  has(key: string): boolean;
+  clear(): void;
+}
+
+/** Shared payload cache */
+export declare const pscCache: PSCCache;
+
+/** Fetch the Server Components payload of a URL */
+export declare function fetchPSCPayload<T = unknown>(url: string, options?: PSCFetchOptions): Promise<T>;
+
+/** Fetch a payload, from the cache when fresh */
+export declare function navigatePSC<T = unknown>(url: string, options?: PSCNavigateOptions): Promise<T>;
+
+/** Fetch and cache a payload ahead of a navigation (errors are logged) */
+export declare function prefetchPSC(url: string, options?: PSCNavigateOptions): Promise<void>;
+
+/** Empty the payload cache */
+export declare function clearPSCCache(): void;
+
+/** Payload cache statistics */
+export declare function getPSCCacheStats(): { size: number; maxSize: number; prefetching: number };
+
+/** Configure the payload cache */
+export declare function configurePSCCache(options?: { maxSize?: number }): void;
+
+declare const _default: {
+  createRouter: typeof createRouter;
+  simpleRouter: typeof simpleRouter;
+  lazy: typeof lazy;
+  preload: typeof preload;
+  matchRoute: typeof matchRoute;
+  parseQuery: typeof parseQuery;
+  buildQueryString: typeof buildQueryString;
+  onBeforeLeave: typeof onBeforeLeave;
+  onAfterEnter: typeof onAfterEnter;
+  fetchPSCPayload: typeof fetchPSCPayload;
+  navigatePSC: typeof navigatePSC;
+  prefetchPSC: typeof prefetchPSC;
+  clearPSCCache: typeof clearPSCCache;
+  getPSCCacheStats: typeof getPSCCacheStats;
+  configurePSCCache: typeof configurePSCCache;
+};
+export default _default;

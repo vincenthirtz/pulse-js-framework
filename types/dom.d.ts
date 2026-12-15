@@ -501,3 +501,52 @@ export declare function getPool(): ElementPool;
  * Reset and clear the default pool
  */
 export declare function resetPool(): void;
+
+/** Lifecycle callbacks collected while a component renders */
+export interface MountContext {
+  mountCallbacks: Array<() => void>;
+  unmountCallbacks: Array<() => void>;
+}
+
+/** Current mount context, used by onMount()/onUnmount() (internal) */
+export declare function getMountContext(): MountContext | null;
+
+/** Set the current mount context and return the previous one (internal) */
+export declare function setMountContext(context: MountContext | null): MountContext | null;
+
+declare const _default: {
+  el: typeof el;
+  text: typeof text;
+  configureA11y: typeof configureA11y;
+  bind: typeof bind;
+  prop: typeof prop;
+  cls: typeof cls;
+  style: typeof style;
+  on: typeof on;
+  model: typeof model;
+  list: typeof list;
+  when: typeof when;
+  match: typeof match;
+  show: typeof show;
+  onMount: typeof onMount;
+  onUnmount: typeof onUnmount;
+  mount: typeof mount;
+  component: typeof component;
+  parseSelector: typeof parseSelector;
+  portal: typeof portal;
+  errorBoundary: typeof errorBoundary;
+  transition: typeof transition;
+  whenTransition: typeof whenTransition;
+  configureDom: typeof configureDom;
+  getDomConfig: typeof getDomConfig;
+  clearSelectorCache: typeof clearSelectorCache;
+  getCacheMetrics: typeof getCacheMetrics;
+  resetCacheMetrics: typeof resetCacheMetrics;
+  createElementPool: typeof createElementPool;
+  getPool: typeof getPool;
+  resetPool: typeof resetPool;
+  delegate: typeof delegate;
+  delegatedList: typeof delegatedList;
+  virtualList: typeof virtualList;
+};
+export default _default;

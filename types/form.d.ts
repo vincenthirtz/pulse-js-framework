@@ -376,3 +376,60 @@ export declare function useFieldArray<T>(
   initialValues?: T[],
   itemRules?: AnyValidationRule[]
 ): UseFieldArrayReturn<T>;
+
+/** Options for useFileField() */
+export interface FileFieldOptions {
+  /** Allowed MIME types, e.g. ['image/png', 'image/jpeg'] */
+  accept?: string[];
+  /** Maximum size of each file, in bytes */
+  maxSize?: number;
+  /** Allow several files (default false) */
+  multiple?: boolean;
+  /** Maximum number of files when multiple (default Infinity) */
+  maxFiles?: number;
+  /** Create object URLs to preview image files (default false) */
+  preview?: boolean;
+  /** Custom check: true when valid, or an error message */
+  validate?: (files: File[]) => boolean | string;
+}
+
+/** File input state and handlers returned by useFileField() */
+export interface FileField {
+  files: Pulse<File[]>;
+  /** Preview URLs of image files (with preview: true) */
+  previews: Pulse<string[]>;
+  error: Pulse<string | null>;
+  touched: Pulse<boolean>;
+  valid: Pulse<boolean>;
+  /** True while files are dragged over the drop zone */
+  isDragging: Pulse<boolean>;
+  /** Handler for the input's change event */
+  onChange: (event: Event) => void;
+  onDragEnter: (event: DragEvent) => void;
+  onDragOver: (event: DragEvent) => void;
+  onDragLeave: (event: DragEvent) => void;
+  onDrop: (event: DragEvent) => void;
+  /** Remove every file */
+  clear: () => void;
+  /** Remove the file at an index */
+  removeFile: (index: number) => void;
+  /** Back to the initial state */
+  reset: () => void;
+  /** Revoke preview URLs */
+  dispose: () => void;
+}
+
+/**
+ * Reactive file input with type, size and count validation, drag and drop,
+ * and image previews.
+ */
+export declare function useFileField(options?: FileFieldOptions): FileField;
+
+declare const _default: {
+  useForm: typeof useForm;
+  useField: typeof useField;
+  useFieldArray: typeof useFieldArray;
+  useFileField: typeof useFileField;
+  validators: typeof validators;
+};
+export default _default;

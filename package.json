@@ -5,13 +5,13 @@
   "type": "module",
   "sideEffects": false,
   "main": "index.js",
-  "types": "types/index.d.ts",
+  "types": "types/main.d.ts",
   "bin": {
     "pulse": "cli/index.js"
   },
   "exports": {
     ".": {
-      "types": "./types/index.d.ts",
+      "types": "./types/main.d.ts",
       "default": "./index.js"
     },
     "./runtime": {
@@ -101,13 +101,25 @@
       "default": "./runtime/graphql.js"
     },
     "./compiler": {
-      "types": "./types/index.d.ts",
+      "types": "./types/compiler.d.ts",
       "default": "./compiler/index.js"
     },
-    "./compiler/lexer": "./compiler/lexer.js",
-    "./compiler/parser": "./compiler/parser.js",
-    "./compiler/transformer": "./compiler/transformer.js",
-    "./compiler/preprocessor": "./compiler/preprocessor.js",
+    "./compiler/lexer": {
+      "types": "./types/compiler/lexer.d.ts",
+      "default": "./compiler/lexer.js"
+    },
+    "./compiler/parser": {
+      "types": "./types/compiler/parser.d.ts",
+      "default": "./compiler/parser.js"
+    },
+    "./compiler/transformer": {
+      "types": "./types/compiler/transformer.d.ts",
+      "default": "./compiler/transformer.js"
+    },
+    "./compiler/preprocessor": {
+      "types": "./types/compiler/preprocessor.d.ts",
+      "default": "./compiler/preprocessor.js"
+    },
     "./runtime/context": {
       "types": "./types/context.d.ts",
       "default": "./runtime/context.js"
@@ -160,20 +172,50 @@
       "types": "./types/loaders/swc.d.ts",
       "default": "./loader/swc-plugin.js"
     },
-    "./mobile": "./mobile/bridge/pulse-native.js",
+    "./mobile": {
+      "types": "./types/mobile.d.ts",
+      "default": "./mobile/bridge/pulse-native.js"
+    },
     "./runtime/ssr": {
       "types": "./types/ssr.d.ts",
       "default": "./runtime/ssr.js"
     },
-    "./runtime/ssr-stream": "./runtime/ssr-stream.js",
-    "./runtime/ssr-mismatch": "./runtime/ssr-mismatch.js",
-    "./runtime/ssr-preload": "./runtime/ssr-preload.js",
-    "./runtime/server-components": "./runtime/server-components/index.js",
-    "./server": "./server/index.js",
-    "./server/express": "./server/express.js",
-    "./server/hono": "./server/hono.js",
-    "./server/fastify": "./server/fastify.js",
-    "./server/utils": "./server/utils.js",
+    "./runtime/ssr-stream": {
+      "types": "./types/ssr-stream.d.ts",
+      "default": "./runtime/ssr-stream.js"
+    },
+    "./runtime/ssr-mismatch": {
+      "types": "./types/ssr-mismatch.d.ts",
+      "default": "./runtime/ssr-mismatch.js"
+    },
+    "./runtime/ssr-preload": {
+      "types": "./types/ssr-preload.d.ts",
+      "default": "./runtime/ssr-preload.js"
+    },
+    "./runtime/server-components": {
+      "types": "./types/server-components.d.ts",
+      "default": "./runtime/server-components/index.js"
+    },
+    "./server": {
+      "types": "./types/server/index.d.ts",
+      "default": "./server/index.js"
+    },
+    "./server/express": {
+      "types": "./types/server/express.d.ts",
+      "default": "./server/express.js"
+    },
+    "./server/hono": {
+      "types": "./types/server/hono.d.ts",
+      "default": "./server/hono.js"
+    },
+    "./server/fastify": {
+      "types": "./types/server/fastify.d.ts",
+      "default": "./server/fastify.js"
+    },
+    "./server/utils": {
+      "types": "./types/server/utils.d.ts",
+      "default": "./server/utils.js"
+    },
     "./runtime/sse": {
       "types": "./types/sse.d.ts",
       "default": "./runtime/sse.js"
@@ -198,6 +240,10 @@
       "types": "./types/islands.d.ts",
       "default": "./runtime/islands.js"
     },
+    "./runtime/sw": {
+      "types": "./types/runtime-sw.d.ts",
+      "default": "./runtime/sw.js"
+    },
     "./runtime/persistence": {
       "types": "./types/persistence.d.ts",
       "default": "./runtime/persistence.js"
@@ -215,6 +261,7 @@
       "default": "./sw/index.js"
     },
     "./testing": {
+      "types": "./types/testing.d.ts",
       "default": "./runtime/testing.js"
     },
     "./package.json": "./package.json"
@@ -350,6 +397,7 @@
     "test:static-templates": "node --test test/static-templates.test.js",
     "test:islands": "node --test test/islands.test.js",
     "test:mcp": "node --test test/mcp.test.js",
+    "test:runtime-index-exports": "node --test test/runtime-index-exports.test.js",
     "test:pulse": "node test/pulse.test.js",
     "test:release-deep-coverage": "node --experimental-test-module-mocks --test test/release-deep-coverage.test.js",
     "test:rollup-plugin": "node test/rollup-plugin.test.js",

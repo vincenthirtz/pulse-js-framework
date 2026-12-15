@@ -22,7 +22,7 @@
  * export default app;
  */
 
-import { join } from 'path';
+import { resolve } from 'path';
 import { createPulseHandler, resolveStaticAsset } from './index.js';
 import { createRequestContext } from './utils.js';
 
@@ -50,7 +50,7 @@ import { createRequestContext } from './utils.js';
 export function createHonoMiddleware(options = {}) {
   const { distDir = 'dist', serveStatic = true } = options;
   const handler = createPulseHandler(options);
-  const resolvedDistDir = join(process.cwd(), distDir);
+  const resolvedDistDir = resolve(process.cwd(), distDir);
 
   return async function pulseMiddleware(c, next) {
     // Skip non-GET requests

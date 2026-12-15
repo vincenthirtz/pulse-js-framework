@@ -44,7 +44,7 @@ Each lot is shippable on its own (code, node:test tests, .d.ts, export map, docs
 | 6 | Template-cloning compiler | Static subtrees emitted as `<template>` + `cloneNode`, fine-grained bindings only on dynamic parts | Done (fully static subtrees) |
 | 7 | Islands | `@island` with hydration strategies (load, idle, visible, media); zero JS for static parts | Done (`runtime/islands.js`, `@island` directive) |
 | 8 | AI-native tooling | `pulse mcp` (MCP stdio server: compile, lint, docs, scaffold) and generated `llms.txt` | Done (`cli/mcp.js`, `scripts/gen-llms.js`) |
-| 9 | Complete types | Close the 557 known gaps in test/types/export-gaps.json, declarations for untyped entry points | Planned |
+| 9 | Complete types | Close the 557 known gaps in test/types/export-gaps.json, declarations for untyped entry points | Done (0 gaps, every entry point typed, reverse check of declared values) |
 | 10 | Proof | Public comparative benchmarks, bundle size and perf budgets enforced in CI | Planned |
 
 ## Foundational Principles

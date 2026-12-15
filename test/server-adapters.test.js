@@ -752,3 +752,86 @@ describe('createRequestContext - edge cases', () => {
 });
 
 console.log('Server Adapter tests loaded');
+
+// ============================================================================
+// Static assets through the adapters (URL paths are absolute)
+// ============================================================================
+
+describe('static assets', () => {
+  let distDir;
+
+  beforeEach(async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    distDir = mkdtempSync(join(tmpdir(), 'pulse-dist-'));
+    mkdirSync(join(distDir, 'assets'));
+    writeFileSync(join(distDir, 'assets', 'app-abc123.js'), 'console.log(1)');
+    writeFileSync(join(distDir, 'secret.txt'), 'secret');
+  });
+
+  afterEach(async () => {
+    const { rmSync } = await import('node:fs');
+    rmSync(distDir, { recursive: true, force: true });
+  });
+
+  test('resolveStaticAsset accepts URL paths with a leading slash and a query string', async () => {
+    const { resolveStaticAsset } = await import('../server/utils.js');
+    const asset = resolveStaticAsset('/assets/app-abc123.js?v=2', distDir);
+    assert.ok(asset, 'asset resolved');
+    assert.strictEqual(asset.content.toString(), 'console.log(1)');
+    assert.strictEqual(resolveStaticAsset('/assets/../../secret.txt', distDir), null);
+    assert.strictEqual(resolveStaticAsset('/assets/%2e%2e/%2e%2e/etc/passwd', distDir), null);
+    assert.strictEqual(resolveStaticAsset('//etc/passwd', distDir), null);
+  });
+
+  test('Express middleware serves /assets/* from an absolute distDir', async () => {
+    const middleware = createExpressMiddleware({ app: () => null, distDir });
+    let status = null;
+    let body = null;
+    let nextCalled = false;
+    const res = {
+      setHeader: () => {},
+      status: (code) => { status = code; return res; },
+      end: (content) => { body = content; }
+    };
+    await middleware({ method: 'GET', url: '/assets/app-abc123.js', path: '/assets/app-abc123.js', headers: {}, query: {} }, res, () => { nextCalled = true; });
+    assert.strictEqual(nextCalled, false);
+    assert.strictEqual(status, 200);
+    assert.strictEqual(body.toString(), 'console.log(1)');
+  });
+
+  test('Hono middleware serves /assets/*', async () => {
+    const middleware = createHonoMiddleware({ app: () => null, distDir });
+    const c = { req: { method: 'GET', url: 'http://localhost/assets/app-abc123.js', header: () => undefined, query: () => ({}) } };
+    const response = await middleware(c, async () => {});
+    assert.ok(response instanceof Response);
+    assert.strictEqual(response.status, 200);
+    assert.strictEqual(await response.text(), 'console.log(1)');
+  });
+
+  test('Fastify plugin serves /assets/* and renders with the request path', async () => {
+    const routes = {};
+    const plugin = createFastifyPlugin({
+      app: ({ route }) => { routes.rendered = route; return null; },
+      distDir,
+      template: '<html><body><div id="app"><!--app-html--></div><!--app-state--></body></html>'
+    });
+    await plugin({ get: (path, handler) => { routes[path] = handler; } }, {});
+
+    const sent = {};
+    const reply = {
+      header: () => reply,
+      status: (code) => { sent.status = code; return reply; },
+      type: () => reply,
+      send: (content) => { sent.content = content; return reply; },
+      callNotFound: () => { sent.notFound = true; }
+    };
+    await routes['/assets/*']({ method: 'GET', url: '/assets/app-abc123.js?v=1', headers: {}, query: {} }, reply);
+    assert.strictEqual(sent.notFound, undefined);
+    assert.strictEqual(sent.content.toString(), 'console.log(1)');
+
+    const ctx = createRequestContext({ url: '/products/42?x=1', method: 'GET', headers: {}, query: {}, routeOptions: { url: '*' } }, 'fastify');
+    assert.strictEqual(ctx.pathname, '/products/42');
+  });
+});

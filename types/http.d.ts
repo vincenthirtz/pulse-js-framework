@@ -127,7 +127,7 @@ export interface HttpResponse<T = unknown> {
 /**
  * Request/response interceptor handler
  */
-export interface InterceptorHandler<T> {
+export interface InterceptorHandler<T = unknown> {
   fulfilled: ((value: T) => T | Promise<T>) | null;
   rejected?: ((error: unknown) => unknown) | null;
 }

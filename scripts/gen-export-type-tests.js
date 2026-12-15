@@ -96,6 +96,13 @@ for (const [key, target] of Object.entries(pkg.exports)) {
       }
     }
   }
+  // The other way round: every value the declarations export must exist at
+  // runtime (keyof typeof a namespace lists values only, not types)
+  const runtimeNames = Object.keys(mod).filter(name => name === 'default' || IDENTIFIER.test(name));
+  const union = runtimeNames.length ? runtimeNames.map(name => `'${name}'`).join(' | ') : 'never';
+  checks.push(`type Extra${entries} = Exclude<keyof typeof ${ns}, ${union}>;`);
+  checks.push(`// Declared but missing at runtime (${specifier}): the error names them`);
+  checks.push(`export const noExtra${entries}: [Extra${entries}] extends [never] ? true : { declaredButNotAtRuntime: Extra${entries} } = true;`);
   entries++;
 }
 

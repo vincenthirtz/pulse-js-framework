@@ -481,6 +481,7 @@ export interface PulseA11y {
   announcePolite: typeof announcePolite;
   announceAssertive: typeof announceAssertive;
   createLiveAnnouncer: typeof createLiveAnnouncer;
+  createAnnouncementQueue: typeof createAnnouncementQueue;
 
   // Focus
   trapFocus: typeof trapFocus;
@@ -489,6 +490,9 @@ export interface PulseA11y {
   saveFocus: typeof saveFocus;
   restoreFocus: typeof restoreFocus;
   getFocusableElements: typeof getFocusableElements;
+  clearFocusStack: typeof clearFocusStack;
+  createFocusVisibleTracker: typeof createFocusVisibleTracker;
+  onEscapeKey: typeof onEscapeKey;
 
   // Skip links
   createSkipLink: typeof createSkipLink;
@@ -499,23 +503,35 @@ export interface PulseA11y {
   prefersColorScheme: typeof prefersColorScheme;
   prefersHighContrast: typeof prefersHighContrast;
   createPreferences: typeof createPreferences;
+  forcedColorsMode: typeof forcedColorsMode;
+  prefersContrast: typeof prefersContrast;
+  prefersReducedTransparency: typeof prefersReducedTransparency;
 
   // ARIA helpers
   setAriaAttributes: typeof setAriaAttributes;
   createDisclosure: typeof createDisclosure;
   createTabs: typeof createTabs;
   createRovingTabindex: typeof createRovingTabindex;
+  createAccordion: typeof createAccordion;
+  createMenu: typeof createMenu;
+  createModal: typeof createModal;
+  createTooltip: typeof createTooltip;
 
   // Validation
   validateA11y: typeof validateA11y;
   logA11yIssues: typeof logA11yIssues;
   highlightA11yIssues: typeof highlightA11yIssues;
+  checkElementContrast: typeof checkElementContrast;
+  getContrastRatio: typeof getContrastRatio;
+  getEffectiveBackgroundColor: typeof getEffectiveBackgroundColor;
+  meetsContrastRequirement: typeof meetsContrastRequirement;
 
   // Utilities
   generateId: typeof generateId;
   isAccessiblyHidden: typeof isAccessiblyHidden;
   makeInert: typeof makeInert;
   srOnly: typeof srOnly;
+  getAccessibleName: typeof getAccessibleName;
 }
 
 declare const _default: PulseA11y;

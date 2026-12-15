@@ -308,3 +308,49 @@ export interface ResourceCacheStats {
  * Get resource cache statistics
  */
 export declare function getResourceCacheStats(): ResourceCacheStats;
+
+/** Options for useAbortable() */
+export interface UseAbortableOptions<T> {
+  /** Initial value of data (default null) */
+  initial?: T | null;
+  /** Called with the result of the latest execution */
+  onSuccess?: (result: T) => void;
+  /** Called with the error of the latest execution */
+  onError?: (error: unknown) => void;
+}
+
+/** Returned by useAbortable() */
+export interface UseAbortableReturn<T, A extends unknown[]> {
+  /**
+   * Run the function, cancelling the execution in flight. Resolves with the
+   * result; a superseded execution resolves undefined instead of rejecting.
+   */
+  execute: (...args: A) => Promise<T | undefined>;
+  /** Cancel the execution in flight (data and error are kept) */
+  abort: () => void;
+  isExecuting: Pulse<boolean>;
+  data: Pulse<T | null>;
+  error: Pulse<unknown>;
+  /** Version counter, incremented by each execution */
+  getVersion: () => number;
+}
+
+/**
+ * Wrap an async function so that only its latest execution updates state:
+ * each execute() cancels the previous one (search-as-you-type, re-fetching).
+ */
+export declare function useAbortable<T, A extends unknown[] = unknown[]>(
+  asyncFn: (...args: A) => Promise<T> | T,
+  options?: UseAbortableOptions<T>
+): UseAbortableReturn<T, A>;
+
+declare const _default: {
+  createVersionedAsync: typeof createVersionedAsync;
+  useAbortable: typeof useAbortable;
+  useAsync: typeof useAsync;
+  useResource: typeof useResource;
+  usePolling: typeof usePolling;
+  clearResourceCache: typeof clearResourceCache;
+  getResourceCacheStats: typeof getResourceCacheStats;
+};
+export default _default;

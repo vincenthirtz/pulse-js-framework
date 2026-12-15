@@ -81,6 +81,12 @@ export * from './element.js';
 // Islands (island, used by @island components; hydrateIslands)
 export * from './islands.js';
 
+// Names exported by two modules above. An ambiguous star export is left out
+// of this module (importing it throws a SyntaxError), so pick one explicitly:
+// the Context API, and the reactive SSR flag (ssr.js only forwards to it).
+export { createContext } from './context.js';
+export { setSSRMode } from './pulse.js';
+
 // Default exports for namespace imports
 export { default as PulseCore } from './pulse.js';
 export { default as PulseDOM } from './dom.js';

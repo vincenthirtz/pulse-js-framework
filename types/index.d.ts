@@ -1,290 +1,71 @@
 /**
  * Pulse Framework - Type Definitions
- * @module pulse-js-framework
+ * @module pulse-js-framework/runtime
+ *
+ * Mirrors runtime/index.js: every runtime module is re-exported, so each
+ * module's declarations are the single source of truth.
  */
 
-// Core Reactivity
-export {
-  Pulse,
-  PulseOptions,
-  ComputedOptions,
-  MemoOptions,
-  MemoComputedOptions,
-  EqualsFn,
-  ReactiveState,
-  PromiseState,
-  EffectFn,
-  ReactiveContext,
-  pulse,
-  computed,
-  effect,
-  batch,
-  watch,
-  createState,
-  memo,
-  memoComputed,
-  fromPromise,
-  untrack,
-  onCleanup,
-  context,
-  resetContext
-} from './pulse.js';
+export * from './pulse.js';
+export * from './dom.js';
+export * from './router.js';
+export * from './store.js';
+export * from './context.js';
+export * from './async.js';
+export * from './form.js';
+export * from './http.js';
+export * from './websocket.js';
+export * from './graphql.js';
+export * from './ssr.js';
+export * from './a11y.js';
+export * from './native.js';
+export * from './logger.js';
+export * from './utils.js';
+export * from './errors.js';
+export * from './lru-cache.js';
+export * from './dom-adapter.js';
+export * from './sse.js';
+export * from './persistence.js';
+export * from './animation.js';
+export * from './i18n.js';
+export * from './runtime-sw.js';
+export * from './element.js';
+export * from './islands.js';
 
-// DOM Helpers
-export {
-  MaybeGetter,
-  Reactive,
-  Child,
-  ParsedSelector,
-  EventOptions,
-  KeyFn,
-  ListTemplate,
-  ConditionTemplate,
-  MatchCases,
-  ComponentContext,
-  ComponentSetup,
-  ComponentFactory,
-  ErrorFallback,
-  TransitionOptions,
-  TransitionElement,
-  WhenTransitionOptions,
-  parseSelector,
-  el,
-  text,
-  bind,
-  prop,
-  cls,
-  style,
-  on,
-  list,
-  when,
-  match,
-  model,
-  mount,
-  component,
-  onMount,
-  onUnmount,
-  show,
-  portal,
-  errorBoundary,
-  transition,
-  whenTransition,
-  delegate,
-  DelegatedListHandlers,
-  DelegatedListOptions,
-  delegatedList,
-  VirtualListOptions,
-  ScrollToIndexOptions,
-  VirtualListElement,
-  virtualList,
-  staticNode,
-  AttributeValue,
-  ElementAttributes,
-  ElementPoolOptions,
-  PoolStats,
-  ElementPool,
-  createElementPool,
-  getPool,
-  resetPool
-} from './dom.js';
+// Names exported by two modules above, resolved as in runtime/index.js
+export { createContext } from './context.js';
+export { setSSRMode } from './pulse.js';
+// Type names declared by two modules
+export type { TransitionOptions } from './dom.js';
 
-// Router
-export {
-  RouteParams,
-  QueryParams,
-  RouteMeta,
-  NavigationTarget,
-  NavigationGuardReturn,
-  NavigationGuard,
-  AfterNavigationHook,
-  ScrollPosition,
-  ScrollBehaviorFn,
-  RouteHandler,
-  RouteDefinition,
-  Routes,
-  RouterOptions,
-  RouteTransitionConfig,
-  ViewTransitionsConfig,
-  NavigationDirection,
-  NavigateOptions,
-  LinkOptions,
-  MatchedRoute,
-  Router,
-  MiddlewareContext,
-  MiddlewareFn,
-  LazyOptions,
-  LazyRouteHandler,
-  RouteContext,
-  createRouter,
-  simpleRouter,
-  lazy,
-  preload,
-  viewTransitionName
-} from './router.js';
+// Module namespaces (default exports)
+export { default as PulseCore } from './pulse.js';
+export { default as PulseDOM } from './dom.js';
+export { default as PulseRouter } from './router.js';
+export { default as PulseStore } from './store.js';
+export { default as PulseContext } from './context.js';
+export { default as PulseAsync } from './async.js';
+export { default as PulseForm } from './form.js';
+export { default as PulseHttp } from './http.js';
+export { default as PulseWebSocket } from './websocket.js';
+export { default as PulseGraphQL } from './graphql.js';
+export { default as PulseSSR } from './ssr.js';
+export { default as PulseA11y } from './a11y.js';
+export { default as PulseNative } from './native.js';
+export { default as PulseLogger } from './logger.js';
+export { default as PulseSSE } from './sse.js';
+export { default as PulsePersistence } from './persistence.js';
+export { default as PulseAnimation } from './animation.js';
+export { default as PulseI18n } from './i18n.js';
+export { default as PulseSW } from './runtime-sw.js';
 
-// Store
-export {
-  StoreOptions,
-  StoreState,
-  StoreMethods,
-  Store,
-  ActionFn,
-  ActionsDef,
-  BoundActions,
-  GetterFn,
-  GettersDef,
-  ComputedGetters,
-  CombinedStores,
-  ModuleDef,
-  ModulesDef,
-  ModuleStore,
-  RootModuleStore,
-  StorePlugin,
-  HistoryStore,
-  createStore,
-  createActions,
-  createGetters,
-  combineStores,
-  createModuleStore,
-  usePlugin,
-  loggerPlugin,
-  historyPlugin
-} from './store.js';
-
-// Logger
-export {
-  LogLevel,
-  LogLevelValue,
-  LogFormatter,
-  LoggerOptions,
-  Logger,
-  setLogLevel,
-  getLogLevel,
-  setFormatter,
-  createLogger,
-  logger,
-  loggers
-} from './logger.js';
-
-// HMR (Hot Module Replacement)
-export {
-  HMRContext,
-  createHMRContext
-} from './hmr.js';
-
-// Source Maps (Compiler)
-export {
+// Types of modules outside the runtime entry, kept for compatibility
+export type { HMRContext } from './hmr.js';
+export type {
   Position,
   Mapping,
   SourceMapV3,
   OriginalPosition,
   SourceMapGenerator,
-  SourceMapConsumer,
-  encodeVLQ
+  SourceMapConsumer
 } from './sourcemap.js';
-
-// LRU Cache
-export { LRUCache } from './lru-cache.js';
-
-// Utilities (XSS Prevention, etc.)
-export {
-  escapeHtml,
-  unescapeHtml,
-  dangerouslySetInnerHTML,
-  createSafeTextNode,
-  escapeAttribute,
-  safeSetAttribute,
-  SanitizeUrlOptions,
-  sanitizeUrl,
-  deepClone,
-  CancellableFunction,
-  debounce,
-  throttle
-} from './utils.js';
-
-// Async Primitives
-export {
-  VersionedContext,
-  VersionedAsyncController,
-  VersionedAsyncOptions,
-  AsyncStatus,
-  UseAsyncOptions,
-  UseAsyncReturn,
-  ResourceOptions,
-  UseResourceReturn,
-  PollingOptions,
-  UsePollingReturn,
-  ResourceCacheStats,
-  createVersionedAsync,
-  useAsync,
-  useResource,
-  usePolling,
-  clearResourceCache,
-  getResourceCacheStats
-} from './async.js';
-
-// Form Management
-export {
-  ValidationResult,
-  AsyncValidationResult,
-  ValidationRule,
-  AsyncValidationRule,
-  AnyValidationRule,
-  AsyncValidatorOptions,
-  Validators,
-  validators,
-  Field,
-  ValidationSchema,
-  FormOptions,
-  FormFields,
-  FormErrors,
-  UseFormReturn,
-  UseFieldOptions,
-  UseFieldArrayReturn,
-  useForm,
-  useField,
-  useFieldArray
-} from './form.js';
-
-// Context API
-export {
-  Context,
-  ContextOptions,
-  createContext,
-  useContext,
-  Provider,
-  Consumer,
-  isContext,
-  getContextDepth,
-  disposeContext,
-  useContextSelector,
-  provideMany
-} from './context.js';
-
-// Web Components (defineElement, used by @element components)
-export {
-  ElementPropType,
-  ElementPropSpec,
-  ElementProps,
-  ElementRenderContext,
-  ElementRenderResult,
-  CompiledComponent,
-  DefineElementOptions,
-  defineElement,
-  isValidElementName
-} from './element.js';
-
-// Islands (partial hydration, used by @island)
-export {
-  IslandStrategy,
-  IslandComponent,
-  IslandRenderFunction,
-  IslandLoader,
-  IslandEntry,
-  IslandOptions,
-  HydrateIslandsOptions,
-  IslandsHandle,
-  ISLAND_STRATEGIES,
-  island,
-  hydrateIslands
-} from './islands.js';

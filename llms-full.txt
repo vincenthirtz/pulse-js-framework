@@ -556,8 +556,25 @@ import { BrowserDOMAdapter, MockDOMAdapter, setAdapter, getAdapter } from 'pulse
 // Errors
 import { PulseError, Errors, formatError, ParserError, RuntimeError } from 'pulse-js-framework/runtime/errors';
 
-// Compiler
-import { compile } from 'pulse-js-framework/compiler';
+// Compiler (each sub-entry is typed)
+import { compile, parse, tokenize, Transformer } from 'pulse-js-framework/compiler';
+import { Lexer, TokenType } from 'pulse-js-framework/compiler/lexer';
+import { Parser, NodeType } from 'pulse-js-framework/compiler/parser';
+import { transform } from 'pulse-js-framework/compiler/transformer';
+import { preprocessStyles, detectPreprocessor } from 'pulse-js-framework/compiler/preprocessor';
+
+// Service worker: registration from the page, and helpers inside the worker
+import { registerServiceWorker, useServiceWorker } from 'pulse-js-framework/runtime/sw';
+import { createCacheStrategy, enableSkipWaiting } from 'pulse-js-framework/sw';
+
+// Test utilities
+import { renderPulse, fireEvent, flushEffects, setupTestDOM } from 'pulse-js-framework/testing';
+
+// Package root: the runtime plus compile, parse, tokenize and VERSION
+import { pulse, compile, VERSION } from 'pulse-js-framework';
+
+// Every entry point ships declarations; npm run typecheck checks that each
+// runtime export is declared and each declared value exists at runtime.
 
 // Build tool integrations
 import pulsePlugin from 'pulse-js-framework/vite';        // Vite plugin

@@ -153,12 +153,14 @@ export function resolveStaticAsset(pathname, distDir, options = {}) {
   // Decode percent-encoded sequences first to catch %2e%2e and similar bypasses
   let decoded;
   try {
-    decoded = decodeURIComponent(pathname);
+    // A request URL may carry a query string or a fragment: not part of the file
+    decoded = decodeURIComponent(String(pathname).split(/[?#]/)[0]);
   } catch {
     // Malformed percent-encoding — reject
     return null;
   }
-  const normalized = decoded.replace(/\/+/g, '/');
+  // URL paths are absolute ('/assets/app.js'): resolve them inside distDir
+  const normalized = decoded.replace(/\/+/g, '/').replace(/^\/+/, '');
   const resolvedDist = resolve(distDir) + sep;
   const filePath = resolve(distDir, normalized);
 
@@ -237,7 +239,8 @@ export function createRequestContext(req, type = 'generic') {
     case 'fastify':
       return {
         url: req.url,
-        pathname: req.routeOptions?.url || new URL(req.url, 'http://localhost').pathname,
+        // req.url: routeOptions.url is the route pattern ("*" for the catch-all route)
+        pathname: new URL(req.url, 'http://localhost').pathname,
         query: req.query || {},
         method: req.method,
         headers: req.headers || {}

@@ -201,10 +201,26 @@ export interface EffectFn {
 }
 
 /**
- * Reactive context - holds global tracking state.
- * Exposed for testing and advanced use cases.
+ * Global reactive context
+ * @deprecated Use globalContext instead
  */
-export interface ReactiveContext {
+export declare const context: ReactiveContext;
+
+/**
+ * Global reactive context instance
+ */
+export declare const globalContext: ReactiveContext;
+
+/**
+ * Reactive context: the tracking state of effects and batches. Create
+ * isolated ones for tests or SSR with createContext(), run code in one
+ * with withContext().
+ */
+export declare class ReactiveContext {
+  constructor(options?: { name?: string });
+
+  /** Name used in debugging (generated when not given) */
+  readonly name: string;
   /** Currently executing effect for dependency tracking */
   currentEffect: EffectFn | null;
   /** Nesting depth of batch() calls */
@@ -213,37 +229,23 @@ export interface ReactiveContext {
   pendingEffects: Set<EffectFn>;
   /** Flag to prevent recursive effect flushing */
   isRunningEffects: boolean;
-}
-
-/**
- * Global reactive context
- * @deprecated Use globalContext instead
- */
-export declare const context: ReactiveContextClass;
-
-/**
- * Global reactive context instance
- */
-export declare const globalContext: ReactiveContextClass;
-
-/**
- * Reactive context class for isolated state management (testing, SSR)
- */
-export declare class ReactiveContextClass {
-  readonly name: string;
-  currentEffect: EffectFn | null;
-  batchDepth: number;
-  pendingEffects: Set<EffectFn>;
-  isRunningEffects: boolean;
-
-  constructor(options?: { name?: string });
+  /** Module whose effects are being registered (HMR) */
+  currentModuleId: string | null;
 
   /** Run a function within this context */
   run<T>(fn: () => T): T;
 
+  /** Whether this context is the active one */
+  isActive(): boolean;
+
   /** Reset context to initial state */
   reset(): void;
 }
+
+/**
+ * @deprecated Use ReactiveContext (the class exported at runtime)
+ */
+export type ReactiveContextClass = ReactiveContext;
 
 /**
  * Reset the reactive context to initial state.
@@ -252,19 +254,29 @@ export declare class ReactiveContextClass {
 export declare function resetContext(): void;
 
 /**
+ * Whether SSR mode is on: effects then run once, without subscribing.
+ */
+export declare function isSSRMode(): boolean;
+
+/**
+ * Turn SSR mode on or off (renderToString() does it for you).
+ */
+export declare function setSSRMode(enabled: boolean): void;
+
+/**
  * Create an isolated reactive context for testing or SSR
  */
-export declare function createContext(options?: { name?: string }): ReactiveContextClass;
+export declare function createContext(options?: { name?: string }): ReactiveContext;
 
 /**
  * Get the currently active reactive context
  */
-export declare function getActiveContext(): ReactiveContextClass;
+export declare function getActiveContext(): ReactiveContext;
 
 /**
  * Run a function within a specific reactive context
  */
-export declare function withContext<T>(ctx: ReactiveContextClass, fn: () => T): T;
+export declare function withContext<T>(ctx: ReactiveContext, fn: () => T): T;
 
 /**
  * Effect error with context information
@@ -297,3 +309,27 @@ export declare function clearCurrentModule(): void;
 
 /** HMR support - dispose all effects registered to a module */
 export declare function disposeModule(moduleId: string): void;
+
+declare const _default: {
+  Pulse: typeof Pulse;
+  pulse: typeof pulse;
+  computed: typeof computed;
+  effect: typeof effect;
+  batch: typeof batch;
+  createState: typeof createState;
+  watch: typeof watch;
+  fromPromise: typeof fromPromise;
+  untrack: typeof untrack;
+  onCleanup: typeof onCleanup;
+  memo: typeof memo;
+  memoComputed: typeof memoComputed;
+  context: typeof context;
+  resetContext: typeof resetContext;
+  EffectError: typeof EffectError;
+  onEffectError: typeof onEffectError;
+  setCurrentModule: typeof setCurrentModule;
+  clearCurrentModule: typeof clearCurrentModule;
+  disposeModule: typeof disposeModule;
+  useProp: typeof useProp;
+};
+export default _default;

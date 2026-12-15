@@ -10,9 +10,10 @@ export {
   computed,
   batch,
   onCleanup,
-  untrack,
-  Pulse
+  untrack
 } from './pulse.js';
+// The Pulse class is not exported by the lite build: type only
+export type { Pulse } from './pulse.js';
 
 // Re-export DOM types
 export {

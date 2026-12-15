@@ -32,6 +32,7 @@ const testGroups = {
     'test:static-templates',
     'test:islands',
     'test:mcp',
+    'test:runtime-index-exports',
   ],
   dom: [
     'test:dom',

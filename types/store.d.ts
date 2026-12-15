@@ -168,3 +168,19 @@ export declare function historyPlugin<T extends Record<string, unknown>>(
   store: Store<T>,
   maxHistory?: number
 ): HistoryStore<T>;
+
+/** Clear the cache of validated state shapes (tests) */
+export declare function clearValidationCache(): void;
+
+declare const _default: {
+  createStore: typeof createStore;
+  createActions: typeof createActions;
+  createGetters: typeof createGetters;
+  combineStores: typeof combineStores;
+  createModuleStore: typeof createModuleStore;
+  usePlugin: typeof usePlugin;
+  loggerPlugin: typeof loggerPlugin;
+  historyPlugin: typeof historyPlugin;
+  clearValidationCache: typeof clearValidationCache;
+};
+export default _default;

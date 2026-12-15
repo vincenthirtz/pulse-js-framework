@@ -70,24 +70,9 @@ export interface GraphQLResponseError {
 // Interceptor Types
 // ============================================================================
 
-/**
- * Interceptor handler
- */
-export interface InterceptorHandler<T = unknown> {
-  fulfilled?: (value: T) => T | Promise<T>;
-  rejected?: (error: Error) => T | Promise<T>;
-}
-
-/**
- * Interceptor manager
- */
-export declare class InterceptorManager<T = unknown> {
-  use(fulfilled?: (value: T) => T | Promise<T>, rejected?: (error: Error) => T | Promise<T>): number;
-  eject(id: number): void;
-  clear(): void;
-  readonly size: number;
-  [Symbol.iterator](): IterableIterator<InterceptorHandler<T>>;
-}
+/** Interceptors are shared with the HTTP client */
+export { InterceptorManager, InterceptorHandler } from './http.js';
+import type { InterceptorManager } from './http.js';
 
 // ============================================================================
 // Configuration Types
@@ -144,9 +129,10 @@ export interface GraphQLRequestOptions {
 // ============================================================================
 
 /**
- * GraphQL client instance
+ * GraphQL client (create one with createGraphQLClient())
  */
-export interface GraphQLClient {
+export declare class GraphQLClient {
+  constructor(options?: Partial<GraphQLClientOptions>);
   /** Execute a GraphQL query */
   query<T = unknown>(query: string, variables?: Record<string, unknown>, options?: GraphQLRequestOptions): Promise<T>;
   /** Execute a GraphQL mutation */
@@ -471,12 +457,59 @@ export declare function generateCacheKey(query: string, variables?: Record<strin
 export declare function extractOperationName(query: string): string | null;
 
 // ============================================================================
+// graphql-ws protocol
+// ============================================================================
+
+/** graphql-ws message types */
+export declare const MessageType: {
+  readonly ConnectionInit: 'connection_init';
+  readonly Subscribe: 'subscribe';
+  readonly Complete: 'complete';
+  readonly Ping: 'ping';
+  readonly Pong: 'pong';
+  readonly ConnectionAck: 'connection_ack';
+  readonly Next: 'next';
+  readonly Error: 'error';
+};
+
+/** WebSocket used by SubscriptionManager (as returned by createWebSocket()) */
+export interface SubscriptionSocket {
+  on(event: 'message' | 'open' | 'close' | 'error', handler: (value: unknown) => void): unknown;
+  send(message: unknown): unknown;
+  connect(): unknown;
+  dispose(): void;
+  readonly state: Pulse<string>;
+}
+
+/** Subscriptions over one WebSocket with the graphql-ws protocol (used by GraphQLClient) */
+export declare class SubscriptionManager {
+  /**
+   * @param ws - WebSocket from createWebSocket()
+   * @param connectionParams - Sent with connection_init (or a function returning them)
+   */
+  constructor(
+    ws: SubscriptionSocket,
+    connectionParams?: Record<string, unknown> | (() => Record<string, unknown> | Promise<Record<string, unknown>>)
+  );
+  /** Whether the server acknowledged the connection */
+  readonly connected: Pulse<boolean>;
+  /** Number of active subscriptions */
+  readonly activeCount: number;
+  /** Start a subscription; returns the unsubscribe function */
+  subscribe(query: string, variables: Record<string, unknown> | undefined, handlers: SubscriptionHandlers): () => void;
+  /** Complete every subscription */
+  closeAll(): void;
+  /** Complete every subscription and close the socket */
+  dispose(): void;
+}
+
+// ============================================================================
 // Default Export
 // ============================================================================
 
 declare const _default: {
   createGraphQLClient: typeof createGraphQLClient;
-  GraphQLClient: GraphQLClient;
+  GraphQLClient: typeof GraphQLClient;
   GraphQLError: typeof GraphQLError;
   useQuery: typeof useQuery;
   useMutation: typeof useMutation;
@@ -485,6 +518,8 @@ declare const _default: {
   getDefaultClient: typeof getDefaultClient;
   generateCacheKey: typeof generateCacheKey;
   extractOperationName: typeof extractOperationName;
+  MessageType: typeof MessageType;
+  SubscriptionManager: typeof SubscriptionManager;
 };
 
 export default _default;
