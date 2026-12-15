@@ -128,7 +128,7 @@ export function getDiagnostics() {
     effectCount: effectRegistry.size,
     totalEffectRuns: totalRuns,
     avgEffectTime: totalRuns > 0 ? totalTime / totalRuns : 0,
-    pendingEffects: context.pendingEffects.size,
+    pendingEffects: context.pendingEffects.size + (context.pendingComputeds?.size ?? 0),
     batchDepth: context.batchDepth,
     snapshotCount,
     memoryEstimate: {

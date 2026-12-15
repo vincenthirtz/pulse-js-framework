@@ -242,7 +242,11 @@ function runTest(script) {
     let stderr = '';
     let settled = false;
 
+    // On Windows, npm is a .cmd shim that can only be spawned through a shell
+    // (Node >= 20.12 refuses to spawn .cmd/.bat files without it). Script names
+    // come from package.json, so no untrusted input reaches the shell.
     const child = spawn('npm', ['run', script], {
+      shell: process.platform === 'win32',
       stdio: 'pipe',
       env: { ...process.env, FORCE_COLOR: '0' },
     });

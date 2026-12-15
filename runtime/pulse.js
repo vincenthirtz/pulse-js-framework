@@ -142,6 +142,9 @@ export class ReactiveContext {
     this.currentEffect = null;
     this.batchDepth = 0;
     this.pendingEffects = new Set();
+    // Computed invalidations are queued separately and always flushed before
+    // regular effects, so effects never observe a half-updated graph (glitches).
+    this.pendingComputeds = new Set();
     this.isRunningEffects = false;
     // Generation counter for dependency tracking optimization (#58)
     this.generation = 0;
@@ -157,6 +160,7 @@ export class ReactiveContext {
     this.currentEffect = null;
     this.batchDepth = 0;
     this.pendingEffects.clear();
+    this.pendingComputeds.clear();
     this.isRunningEffects = false;
     this.generation = 0;
     this.currentModuleId = null;
@@ -364,6 +368,11 @@ export function disposeModule(moduleId) {
   const effects = activeContext.effectRegistry.get(moduleId);
   if (effects) {
     for (const effectFn of effects) {
+      // Prevent a queued run from resurrecting the effect after disposal
+      effectFn.disposed = true;
+      activeContext.pendingEffects.delete(effectFn);
+      activeContext.pendingComputeds.delete(effectFn);
+
       // Run cleanup functions
       for (const cleanup of effectFn.cleanups) {
         try {
@@ -476,6 +485,10 @@ export class Pulse {
    * });
    */
   get() {
+    // Computed pulses define _refresh to apply queued recomputes before a read
+    if (activeContext.pendingComputeds.size !== 0 && this._refresh !== undefined) {
+      this._refresh();
+    }
     const current = activeContext.currentEffect;
     if (current) {
       // Optimization (#58): Skip redundant Set.add() if already tracked in this cycle.
@@ -531,10 +544,36 @@ export class Pulse {
     const subscriber = {
       run() { fn(self.peek()); },
       dependencies: new Set(),
+      disposed: false,
       _isSubscriber: true
     };
     this.#subscribers.add(subscriber);
-    return () => this.#subscribers.delete(subscriber);
+    return () => {
+      // Also drop a pending notification so the callback never fires after unsubscribe
+      subscriber.disposed = true;
+      activeContext.pendingEffects.delete(subscriber);
+      return this.#subscribers.delete(subscriber);
+    };
+  }
+
+  /**
+   * Subscribe an invalidation callback that is flushed before regular effects
+   * (used by lazy computed values). Returns the subscriber, to be removed
+   * with _unsubscribe().
+   * @param {function(): void} fn - Invalidation callback
+   * @returns {EffectFn} The subscriber object
+   * @internal
+   */
+  _subscribeComputed(fn) {
+    const subscriber = {
+      run: fn,
+      dependencies: new Set(),
+      disposed: false,
+      _isSubscriber: true,
+      _computed: true
+    };
+    this.#subscribers.add(subscriber);
+    return subscriber;
   }
 
   /**
@@ -557,15 +596,21 @@ export class Pulse {
    * @returns {void}
    */
   #notify() {
-    // Copy subscribers to avoid mutation during iteration
-    const subs = [...this.#subscribers];
+    const ctx = activeContext;
 
-    for (const subscriber of subs) {
-      if (activeContext.batchDepth > 0 || activeContext.isRunningEffects) {
-        activeContext.pendingEffects.add(subscriber);
+    // Always queue (Sets dedupe), then flush unless already batching/flushing.
+    // Running subscribers inline, one by one, let an effect observe a computed
+    // that had not been recomputed yet and made it run once per path (diamond).
+    for (const subscriber of this.#subscribers) {
+      if (subscriber._computed) {
+        ctx.pendingComputeds.add(subscriber);
       } else {
-        runEffect(subscriber);
+        ctx.pendingEffects.add(subscriber);
       }
+    }
+
+    if (ctx.batchDepth === 0 && !ctx.isRunningEffects) {
+      flushEffects();
     }
   }
 
@@ -587,6 +632,9 @@ export class Pulse {
    * count.peek(); // 5, no dependency tracked
    */
   peek() {
+    if (activeContext.pendingComputeds.size !== 0 && this._refresh !== undefined) {
+      this._refresh();
+    }
     return this.#value;
   }
 
@@ -685,7 +733,7 @@ function handleEffectError(error, effectFn, phase) {
  * @returns {void}
  */
 function runEffect(effectFn) {
-  if (!effectFn || !effectFn.run) return;
+  if (!effectFn || !effectFn.run || effectFn.disposed) return;
 
   try {
     effectFn.run();
@@ -695,59 +743,122 @@ function runEffect(effectFn) {
 }
 
 /**
- * Flush all pending effects
+ * Identifier of the flush in progress, used to count runs per effect per flush.
+ * @type {number}
+ */
+let flushId = 0;
+
+/**
+ * Count one more run of an effect in the current flush.
+ * @private
+ * @param {EffectFn} eff - The effect about to run
+ * @returns {boolean} true if the effect exceeded MAX_EFFECT_ITERATIONS (loop)
+ */
+function countRun(eff) {
+  if (eff._flushId !== flushId) {
+    eff._flushId = flushId;
+    eff._flushRuns = 0;
+  }
+  return ++eff._flushRuns > MAX_EFFECT_ITERATIONS;
+}
+
+/**
+ * Report an effect loop that exceeded MAX_EFFECT_ITERATIONS and drop the queue.
+ * @private
+ * @param {ReactiveContext} ctx - The context being flushed
+ * @param {Array<EffectFn>} candidates - Effects seen in the looping wave
+ */
+function reportEffectLoop(ctx, candidates) {
+  const pending = [...ctx.pendingComputeds, ...ctx.pendingEffects];
+
+  // Effects that ran the most during this flush are the likely culprits
+  const culprits = [...new Set([...candidates, ...pending])]
+    .filter(eff => eff._flushId === flushId)
+    .sort((a, b) => b._flushRuns - a._flushRuns)
+    .slice(0, 10)
+    .map(eff => `${eff.id || 'unknown'} (${eff._flushRuns} runs)`);
+
+  const stillPending = pending
+    .map(e => e.id || 'unknown')
+    .slice(0, 5);
+
+  const error = Errors.circularDependency(culprits, stillPending);
+
+  // Always use console.error directly to ensure visibility
+  console.error(error.message);
+
+  // Also log through the logger for consistency
+  log.error(error.message);
+
+  ctx.pendingComputeds.clear();
+  ctx.pendingEffects.clear();
+}
+
+/**
+ * Run queued computed recomputes until none is left.
+ * @private
+ * @param {ReactiveContext} ctx - The context being flushed
+ * @returns {boolean} false if an infinite loop was detected (queues dropped)
+ */
+function drainComputeds(ctx) {
+  const queue = ctx.pendingComputeds;
+  while (queue.size !== 0) {
+    const wave = [...queue];
+    queue.clear();
+    for (let i = 0; i < wave.length; i++) {
+      const eff = wave[i];
+      // Re-queued by an earlier recompute of this wave: this run covers it
+      if (queue.size !== 0) queue.delete(eff);
+      if (countRun(eff)) {
+        reportEffectLoop(ctx, wave);
+        return false;
+      }
+      runEffect(eff);
+    }
+  }
+  return true;
+}
+
+/**
+ * Flush all pending effects.
+ *
+ * Computed recomputes always run before regular effects, so an effect never
+ * observes a half-updated graph, and an effect queued several times before it
+ * runs only runs once: an effect depending on a pulse and on a computed
+ * derived from it runs once per change, with consistent values.
  * @private
  * @returns {void}
  */
 function flushEffects() {
-  if (activeContext.isRunningEffects) return;
+  const ctx = activeContext;
+  if (ctx.isRunningEffects) return;
 
-  activeContext.isRunningEffects = true;
-  let iterations = 0;
-
-  // Track effect run counts to identify infinite loop culprits
-  const effectRunCounts = new Map();
+  ctx.isRunningEffects = true;
+  flushId++;
 
   try {
-    while (activeContext.pendingEffects.size > 0 && iterations < MAX_EFFECT_ITERATIONS) {
-      iterations++;
-      const effects = [...activeContext.pendingEffects];
-      activeContext.pendingEffects.clear();
+    while (ctx.pendingComputeds.size !== 0 || ctx.pendingEffects.size !== 0) {
+      if (!drainComputeds(ctx)) return;
 
-      for (const eff of effects) {
-        // Track how many times each effect runs
-        const id = eff.id || 'unknown';
-        effectRunCounts.set(id, (effectRunCounts.get(id) || 0) + 1);
+      // Run the current wave of effects; effects queued meanwhile form the next one
+      const wave = [...ctx.pendingEffects];
+      ctx.pendingEffects.clear();
+
+      for (let i = 0; i < wave.length; i++) {
+        const eff = wave[i];
+        // Recomputes queued by earlier effects of this wave come first
+        if (ctx.pendingComputeds.size !== 0 && !drainComputeds(ctx)) return;
+        // Re-queued by an earlier effect of this wave: this run covers it
+        if (ctx.pendingEffects.size !== 0) ctx.pendingEffects.delete(eff);
+        if (countRun(eff)) {
+          reportEffectLoop(ctx, wave);
+          return;
+        }
         runEffect(eff);
       }
     }
-
-    if (iterations >= MAX_EFFECT_ITERATIONS) {
-      // Find effects that ran the most (likely causing the loop)
-      const sortedByRuns = [...effectRunCounts.entries()]
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 10);
-
-      const culprits = sortedByRuns
-        .map(([id, count]) => `${id} (${count} runs)`);
-
-      // Still pending effects
-      const stillPending = [...activeContext.pendingEffects]
-        .map(e => e.id || 'unknown')
-        .slice(0, 5);
-
-      const error = Errors.circularDependency(culprits, stillPending);
-
-      // Always use console.error directly to ensure visibility
-      console.error(error.message);
-
-      // Also log through the logger for consistency
-      log.error(error.message);
-
-      activeContext.pendingEffects.clear();
-    }
   } finally {
-    activeContext.isRunningEffects = false;
+    ctx.isRunningEffects = false;
   }
 }
 
@@ -796,51 +907,75 @@ export function computed(fn, options = {}) {
 
   if (lazy) {
     // Lazy computed - only evaluates when read
-    const originalGet = p.get.bind(p);
 
-    // Track which pulses this depends on
-    let trackedDeps = new Set();
-    // Track subscription cleanup functions to prevent memory leaks
-    let subscriptionCleanups = [];
+    // Invalidation subscriptions on the pulses this depends on: [dep, subscriber]
+    let subscriptions = [];
+    let refreshing = false;
 
-    p.get = function() {
+    const unsubscribeAll = () => {
+      for (const [dep, subscriber] of subscriptions) {
+        subscriber.disposed = true;
+        dep._unsubscribe(subscriber);
+        activeContext.pendingComputeds.delete(subscriber);
+      }
+      subscriptions = [];
+    };
+
+    // Apply invalidations still queued for this computed (e.g. inside batch())
+    // so a read never returns a value derived from outdated sources.
+    p._refresh = () => {
+      if (refreshing || activeContext.pendingComputeds.size === 0) return;
+      refreshing = true;
+      try {
+        for (const [dep, subscriber] of subscriptions) {
+          if (dep._refresh) dep._refresh();
+          if (activeContext.pendingComputeds.delete(subscriber)) runEffect(subscriber);
+        }
+      } finally {
+        refreshing = false;
+      }
+    };
+
+    const readValue = () => {
+      p._refresh();
       if (dirty) {
-        // Run computation
+        // Run computation with a temporary tracker to collect dependencies
         const prevEffect = activeContext.currentEffect;
-        const tempEffect = {
+        const tracker = {
           run: () => {},
           dependencies: new Set(),
           cleanups: []
         };
-        activeContext.currentEffect = tempEffect;
+        activeContext.currentEffect = tracker;
 
         try {
           cachedValue = fn();
           dirty = false;
-
-          // Cleanup old subscriptions
-          for (const unsubscribe of subscriptionCleanups) {
-            unsubscribe();
-          }
-          subscriptionCleanups = [];
-          trackedDeps.clear();
-
-          // Set up new subscriptions
-          trackedDeps = tempEffect.dependencies;
-          for (const dep of trackedDeps) {
-            const unsubscribe = dep.subscribe(() => {
-              dirty = true;
-              // Notify our own subscribers
-              p._triggerNotify();
-            });
-            subscriptionCleanups.push(unsubscribe);
-          }
-
-          p._init(cachedValue);
         } finally {
           activeContext.currentEffect = prevEffect;
+          // The tracker never runs: detach it, or every recompute leaks a subscriber
+          for (const dep of tracker.dependencies) {
+            dep._unsubscribe(tracker);
+          }
         }
+
+        unsubscribeAll();
+        for (const dep of tracker.dependencies) {
+          const subscriber = dep._subscribeComputed(() => {
+            dirty = true;
+            // Notify our own subscribers
+            p._triggerNotify();
+          });
+          subscriptions.push([dep, subscriber]);
+        }
+
+        p._init(cachedValue);
       }
+      return cachedValue;
+    };
+
+    p.get = function() {
+      const value = readValue();
 
       // Track dependency on this computed
       if (activeContext.currentEffect) {
@@ -848,20 +983,16 @@ export function computed(fn, options = {}) {
         activeContext.currentEffect.dependencies.add(p);
       }
 
-      return cachedValue;
+      return value;
     };
 
+    p.peek = readValue;
+
     // Cleanup function for lazy computed
-    cleanup = () => {
-      for (const unsubscribe of subscriptionCleanups) {
-        unsubscribe();
-      }
-      subscriptionCleanups = [];
-      trackedDeps.clear();
-    };
+    cleanup = unsubscribeAll;
   } else {
     // Eager computed - updates immediately when dependencies change
-    cleanup = effect(() => {
+    const { effectFn, dispose } = createEffect(() => {
       const newValue = fn();
       if (!initialized) {
         p._init(newValue);
@@ -870,7 +1001,30 @@ export function computed(fn, options = {}) {
         // Use set() to properly propagate to downstream subscribers
         p._setFromComputed(newValue);
       }
-    });
+    }, {}, true);
+    cleanup = dispose;
+
+    // effectFn is null in SSR mode, where the value is computed once
+    if (effectFn) {
+      let refreshing = false;
+
+      // Recompute now if a source changed but the queued recompute has not run
+      // yet (reads inside batch(), or from an effect flushed before us).
+      // Upstream computeds are refreshed first so the whole chain is current.
+      p._refresh = () => {
+        if (refreshing || activeContext.pendingComputeds.size === 0) return;
+        refreshing = true;
+        try {
+          for (const dep of effectFn.dependencies) {
+            if (dep._refresh) dep._refresh();
+          }
+          if (activeContext.pendingComputeds.delete(effectFn)) runEffect(effectFn);
+        } finally {
+          refreshing = false;
+        }
+      };
+      // Pulse#get() and Pulse#peek() call _refresh when recomputes are queued
+    }
   }
 
   // Override set to make it read-only
@@ -927,18 +1081,70 @@ export function computed(fn, options = {}) {
  * });
  */
 export function effect(fn, options = {}) {
+  return createEffect(fn, options, false).dispose;
+}
+
+/**
+ * Run an effect's registered cleanups and unsubscribe it from its dependencies.
+ * @private
+ * @param {EffectFn} effectFn - The effect to tear down
+ */
+function teardownEffect(effectFn) {
+  if (effectFn.cleanups.length !== 0) {
+    const cleanups = effectFn.cleanups;
+    effectFn.cleanups = [];
+    for (const cleanup of cleanups) {
+      try {
+        cleanup();
+      } catch (e) {
+        handleEffectError(e, effectFn, 'cleanup');
+      }
+    }
+  }
+
+  if (effectFn.dependencies.size !== 0) {
+    for (const dep of effectFn.dependencies) {
+      dep._unsubscribe(effectFn);
+    }
+    effectFn.dependencies.clear();
+  }
+}
+
+/**
+ * Create an effect and return both its internal record and its dispose function.
+ * @private
+ * @param {function(): void|function(): void} fn - Effect function, may return a cleanup
+ * @param {EffectOptions} options - Effect configuration options
+ * @param {boolean} isComputed - Whether this effect backs an eager computed
+ *   (computed effects are flushed before regular effects)
+ * @returns {{effectFn: EffectFn|null, dispose: function(): void}}
+ */
+function createEffect(fn, options, isComputed) {
   const { id: customId, onError } = options;
   const effectId = customId || `effect_${++effectIdCounter}`;
 
   // SSR MODE: Run effect once without subscriptions
   if (ssrModeEnabled) {
+    let ssrCleanup = null;
     try {
-      fn();
+      const result = fn();
+      if (typeof result === 'function') ssrCleanup = result;
     } catch (e) {
       log.warn(`SSR effect error (${effectId}):`, e.message);
     }
-    // Return noop cleanup function
-    return () => {};
+    return {
+      effectFn: null,
+      dispose: () => {
+        if (!ssrCleanup) return;
+        const cleanup = ssrCleanup;
+        ssrCleanup = null;
+        try {
+          cleanup();
+        } catch (e) {
+          log.warn(`SSR effect cleanup error (${effectId}):`, e.message);
+        }
+      }
+    };
   }
 
   // Capture module ID at creation time for HMR tracking
@@ -948,21 +1154,10 @@ export function effect(fn, options = {}) {
     id: effectId,
     onError,
     run: () => {
-      // Run cleanup functions from previous run
-      for (const cleanup of effectFn.cleanups) {
-        try {
-          cleanup();
-        } catch (e) {
-          handleEffectError(e, effectFn, 'cleanup');
-        }
-      }
-      effectFn.cleanups = [];
+      if (effectFn.disposed) return;
 
-      // Clean up old dependencies
-      for (const dep of effectFn.dependencies) {
-        dep._unsubscribe(effectFn);
-      }
-      effectFn.dependencies.clear();
+      // Run cleanups from the previous run and drop old dependencies
+      teardownEffect(effectFn);
 
       // Stamp generation for dependency tracking optimization (#58)
       activeContext.generation++;
@@ -973,15 +1168,23 @@ export function effect(fn, options = {}) {
       activeContext.currentEffect = effectFn;
 
       try {
-        fn();
+        const result = fn();
+        // A returned function is a cleanup, run before the next run or on dispose
+        if (typeof result === 'function') {
+          effectFn.cleanups.push(result);
+        }
       } catch (error) {
         handleEffectError(error, effectFn, 'execution');
       } finally {
         activeContext.currentEffect = prevEffect;
+        // Disposed from inside its own run: release what this run acquired
+        if (effectFn.disposed) teardownEffect(effectFn);
       }
     },
     dependencies: new Set(),
     cleanups: [],
+    disposed: false,
+    _computed: isComputed,
     _generation: 0
   };
 
@@ -996,28 +1199,23 @@ export function effect(fn, options = {}) {
   // Run immediately to collect dependencies
   effectFn.run();
 
-  // Return cleanup function
-  return () => {
-    // Run any pending cleanups
-    for (const cleanup of effectFn.cleanups) {
-      try {
-        cleanup();
-      } catch (e) {
-        handleEffectError(e, effectFn, 'cleanup');
-      }
-    }
-    effectFn.cleanups = [];
+  const dispose = () => {
+    if (effectFn.disposed) return;
+    effectFn.disposed = true;
 
-    for (const dep of effectFn.dependencies) {
-      dep._unsubscribe(effectFn);
-    }
-    effectFn.dependencies.clear();
+    // A queued run must not resurrect the effect (re-run + re-subscribe = leak)
+    activeContext.pendingEffects.delete(effectFn);
+    activeContext.pendingComputeds.delete(effectFn);
+
+    teardownEffect(effectFn);
 
     // HMR: Remove from registry
     if (moduleId && activeContext.effectRegistry.has(moduleId)) {
       activeContext.effectRegistry.get(moduleId).delete(effectFn);
     }
   };
+
+  return { effectFn, dispose };
 }
 
 /**
@@ -1270,7 +1468,9 @@ export function watch(sources, callback) {
 
   return effect(() => {
     const newValues = sourcesArray.map(s => s.get());
-    callback(newValues, oldValues);
+    // Only the sources are dependencies: pulses read by the callback must not
+    // re-trigger the watcher
+    untrack(() => callback(newValues, oldValues));
     oldValues = newValues;
   });
 }
