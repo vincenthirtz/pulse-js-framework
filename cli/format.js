@@ -49,6 +49,12 @@ export class PulseFormatter {
       this.emit('');
     }
 
+    // Custom element declaration
+    if (this.ast.element) {
+      this.emit(`@element "${this.ast.element.tag}"`);
+      this.emit('');
+    }
+
     // State block
     if (this.ast.state) {
       this.formatStateBlock();

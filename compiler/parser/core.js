@@ -20,6 +20,7 @@ export const NodeType = {
   ImportSpecifier: 'ImportSpecifier',
   PageDeclaration: 'PageDeclaration',
   RouteDeclaration: 'RouteDeclaration',
+  ElementDeclaration: 'ElementDeclaration',
   PropsBlock: 'PropsBlock',
   StateBlock: 'StateBlock',
   ViewBlock: 'ViewBlock',
@@ -198,6 +199,7 @@ export class Parser {
       imports: [],
       page: null,
       route: null,
+      element: null,
       props: null,
       state: null,
       view: null,
@@ -223,9 +225,11 @@ export class Parser {
           program.page = this.parsePageDeclaration();
         } else if (this.is(TokenType.ROUTE)) {
           program.route = this.parseRouteDeclaration();
+        } else if (this.is(TokenType.IDENT) && this.current().value === 'element') {
+          program.element = this.parseElementDeclaration();
         } else {
           throw this.createError(
-            `Expected 'page' or 'route' after '@', got '${this.current()?.value}'`
+            `Expected 'page', 'route' or 'element' after '@', got '${this.current()?.value}'`
           );
         }
       }

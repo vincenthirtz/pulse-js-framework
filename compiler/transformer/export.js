@@ -4,6 +4,8 @@
  * @module pulse-js-framework/compiler/transformer/export
  */
 
+import { transformValue } from './state.js';
+
 /**
  * Generate component export
  * @param {Object} transformer - Transformer instance
@@ -12,12 +14,20 @@
 export function generateExport(transformer) {
   const pageName = transformer.ast.page?.name || 'Component';
   const routePath = transformer.ast.route?.path || null;
-  const hasInit = transformer.actionNames.has('init');
+  const element = transformer.ast.element;
+  // With @element, init() runs inside each instance's setup
+  const hasInit = transformer.actionNames.has('init') && !element;
   const directive = transformer.directive;
 
   const lines = ['// Export'];
   lines.push(`export const ${pageName} = {`);
   lines.push('  render,');
+
+  if (element) {
+    lines.push('  __setup,');
+    lines.push(`  tag: ${JSON.stringify(element.tag)},`);
+    if (transformer.ast.style) lines.push('  styles,');
+  }
 
   if (routePath) {
     lines.push(`  route: ${JSON.stringify(routePath)},`);
@@ -74,6 +84,21 @@ export function generateExport(transformer) {
   lines.push('};');
   lines.push('');
   lines.push(`export default ${pageName};`);
+
+  if (element) {
+    const props = [];
+    for (const name of transformer.propVars) {
+      const defaultValue = transformer.propDefaults.get(name);
+      const defaultCode = defaultValue ? transformValue(transformer, defaultValue) : 'undefined';
+      props.push(`    ${JSON.stringify(name)}: { default: ${defaultCode} }`);
+    }
+    lines.push('');
+    lines.push('// Register the custom element (no-op without customElements, e.g. SSR)');
+    lines.push(`defineElement(${JSON.stringify(element.tag)}, ${pageName}, {`);
+    lines.push(`  props: {${props.length ? '\n' + props.join(',\n') + '\n  ' : ''}},`);
+    lines.push(`  styles: ${transformer.ast.style ? 'styles' : 'undefined'}`);
+    lines.push('});');
+  }
 
   return lines.join('\n');
 }

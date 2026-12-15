@@ -28,6 +28,7 @@ const testGroups = {
     'test:interop',
     'test:suspense',
     'test:local-first',
+    'test:element',
   ],
   dom: [
     'test:dom',

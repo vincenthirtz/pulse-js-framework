@@ -31,6 +31,12 @@ export function transformStyle(transformer, styleBlock) {
   }
 
   lines.push('`;');
+
+  // Custom elements adopt their styles in their shadow root
+  if (transformer.ast.element) {
+    return lines.join('\n');
+  }
+
   lines.push('');
   lines.push('// Inject styles');
   lines.push('const styleEl = document.createElement("style");');

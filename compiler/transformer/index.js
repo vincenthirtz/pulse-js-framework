@@ -211,6 +211,13 @@ export class Transformer {
       parts.push(transformRouter(this, this.ast.router));
     }
 
+    // @element: state, actions and view live in a per-instance setup function,
+    // so each custom element (and each render() call) gets its own state
+    const isElement = Boolean(this.ast.element);
+    if (isElement) {
+      parts.push('// Per-instance setup (custom element)\nfunction __setup() {');
+    }
+
     // State
     if (this.ast.state) {
       parts.push(transformState(this, this.ast.state));
@@ -224,6 +231,14 @@ export class Transformer {
     // View
     if (this.ast.view) {
       parts.push(transformView(this, this.ast.view));
+    }
+
+    if (isElement) {
+      if (!this.ast.view) parts.push('function render() {\n  return null;\n}');
+      parts.push(this.actionNames.has('init')
+        ? 'return (options) => {\n  const node = render(options);\n  init();\n  return node;\n};\n}'
+        : 'return render;\n}');
+      parts.push('// Each render() call creates an independent instance\nfunction render(options) {\n  return __setup()(options);\n}');
     }
 
     // Style

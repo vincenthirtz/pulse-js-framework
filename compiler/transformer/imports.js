@@ -51,6 +51,11 @@ export function generateImports(transformer) {
     runtimeImports.push('useProp');
   }
 
+  // Custom element registration (@element)
+  if (ast.element) {
+    runtimeImports.push('defineElement');
+  }
+
   lines.push(`import { ${runtimeImports.join(', ')} } from '${options.runtime}';`);
 
   // A11y imports (if a11y features are used)

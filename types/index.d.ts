@@ -257,3 +257,16 @@ export {
   useContextSelector,
   provideMany
 } from './context.js';
+
+// Web Components (defineElement, used by @element components)
+export {
+  ElementPropType,
+  ElementPropSpec,
+  ElementProps,
+  ElementRenderContext,
+  ElementRenderResult,
+  CompiledComponent,
+  DefineElementOptions,
+  defineElement,
+  isValidElementName
+} from './element.js';

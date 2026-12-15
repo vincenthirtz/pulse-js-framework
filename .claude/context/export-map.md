@@ -20,6 +20,9 @@ import { createResource, Suspense, startTransition, createTransition, isTransiti
 // Local-first (cross-tab sync, offline queue, optimistic updates)
 import { syncTabs, createOfflineQueue, optimistic } from 'pulse-js-framework/runtime/sync';
 
+// Web Components (also re-exported by 'pulse-js-framework/runtime')
+import { defineElement, isValidElementName } from 'pulse-js-framework/runtime/element';
+
 // Router
 import { createRouter, lazy, preload, viewTransitionName } from 'pulse-js-framework/runtime/router';
 

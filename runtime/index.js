@@ -75,6 +75,9 @@ export * from './i18n.js';
 // Service worker (main thread registration)
 export * from './sw.js';
 
+// Web Components (defineElement, used by @element components)
+export * from './element.js';
+
 // Default exports for namespace imports
 export { default as PulseCore } from './pulse.js';
 export { default as PulseDOM } from './dom.js';

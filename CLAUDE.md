@@ -433,6 +433,7 @@ style {
 - Error messages include line:column
 - Source map generation for debugging
 - Accessibility directives (`@a11y`, `@live`, `@focusTrap`, `@srOnly`)
+- `@element "x-name"` compiles the component to a Web Component (per-instance state, Shadow DOM, typed attribute props)
 - Dynamic attributes (`[value={expr}]`) for reactive form bindings
 - Event handlers have access to `event` object (`@input(value = event.target.value)`)
 - **CSS preprocessor support** - SASS/SCSS, LESS, and Stylus automatically compiled if installed

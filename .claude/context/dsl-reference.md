@@ -17,6 +17,7 @@ style { ... }
 |-------|---------|
 | `@page Name` | Top-level page component |
 | `@component Name` | Reusable component |
+| `@element "x-name"` | Also compile to a Web Component (see below) |
 | `state { }` | Reactive state variables |
 | `view { }` | DOM structure |
 | `style { }` | Scoped CSS (auto-scoped, supports SASS/LESS/Stylus) |
@@ -109,6 +110,43 @@ form @on(submit, handleSubmit)
   span @srOnly "Dialog content"
   .status @live(polite) { "Status: {status}" }
 }
+```
+
+## Web Components (@element)
+
+```pulse
+@page Counter
+@element "x-counter"     // lowercase with a hyphen (checked at compile time: INVALID_ELEMENT_NAME)
+
+props { label: "Count", step: 1 }
+state { count: 0 }
+actions { increment() { count = count + step } }
+view { button @click(increment()) "{label}: {count}" slot }
+style { button { padding: 8px } }
+```
+
+Compiles to a module that registers `<x-counter label="Clicks" step="2">` with `defineElement()`:
+- state, actions and view are wrapped in a per-instance `__setup()`: each element, and each `render()` call, has its own state (without `@element`, state stays module-level, shared)
+- props become observed attributes (camelCase -> kebab-case) and properties, typed from their defaults (Number, Boolean, String, Object/Array as JSON)
+- open Shadow DOM, the style block adopted in the shadow root (not injected in `<head>`); `slot` / `slot "name"` are native `<slot>`s
+- `init()` runs once per instance; registration is a no-op without `customElements` (SSR)
+- the export also carries `__setup`, `tag` and `styles`
+
+Runtime API (also re-exported by `pulse-js-framework/runtime`):
+
+```javascript
+import { defineElement, isValidElementName } from 'pulse-js-framework/runtime/element';
+
+defineElement('x-greeting', ({ props, slots, host, emit }) => {
+  const name = useProp(props, 'name', 'world');
+  return el('button', text(() => `Hello ${name.get()}`), { onclick: () => emit('greet', name.get()) });
+}, {
+  props: { name: String, count: 0, open: { type: Boolean, reflect: true }, tags: { type: Array, default: [] } },
+  styles: 'button { font: inherit }',
+  shadow: 'open'            // 'closed', or false for light DOM (children projected into slots)
+});
+// emit() dispatches bubbling, composed CustomEvents. Renders once per instance (on first connect).
+// Redefining a tag keeps the first definition. Returns undefined without customElements.
 ```
 
 ## Imports

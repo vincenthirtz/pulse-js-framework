@@ -98,6 +98,33 @@ Parser.prototype.parsePageDeclaration = function() {
   return new ASTNode(NodeType.PageDeclaration, { name: name.value });
 };
 
+/** Names that can never be custom element names */
+const RESERVED_ELEMENT_NAMES = new Set([
+  'annotation-xml', 'color-profile', 'font-face', 'font-face-src',
+  'font-face-uri', 'font-face-format', 'font-face-name', 'missing-glyph'
+]);
+
+/**
+ * Parse @element declaration: @element "x-counter"
+ * Compiles the component to a custom element (Web Component).
+ */
+Parser.prototype.parseElementDeclaration = function() {
+  this.advance(); // 'element'
+  const tag = this.expect(TokenType.STRING);
+  const name = tag.value;
+  if (!/^[a-z][a-z0-9._]*-[a-z0-9._-]*$/.test(name) || RESERVED_ELEMENT_NAMES.has(name)) {
+    throw this.createError(
+      `Invalid custom element name "${name}" in @element`,
+      tag,
+      {
+        code: 'INVALID_ELEMENT_NAME',
+        suggestion: 'Use lowercase letters with at least one hyphen, e.g. @element "my-counter"'
+      }
+    );
+  }
+  return new ASTNode(NodeType.ElementDeclaration, { tag: name });
+};
+
 /**
  * Parse @route declaration
  */
