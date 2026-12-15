@@ -14,6 +14,7 @@
 
 import { loggers } from '../logger.js';
 import { escapeHtml } from '../security.js';
+import { readEnv } from './utils/http.js';
 
 const log = loggers.dom;
 
@@ -94,7 +95,7 @@ const SENSITIVE_ERROR_PROPERTIES = [
  * @returns {boolean} True if production
  */
 export function isProductionMode() {
-  return process.env.NODE_ENV === 'production';
+  return readEnv('NODE_ENV') === 'production';
 }
 
 /**
@@ -103,7 +104,7 @@ export function isProductionMode() {
  * @returns {boolean} True if development
  */
 export function isDevelopmentMode() {
-  return process.env.NODE_ENV === 'development';
+  return readEnv('NODE_ENV') === 'development';
 }
 
 // ============================================================================

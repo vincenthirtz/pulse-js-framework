@@ -264,6 +264,17 @@ export declare function isSSRMode(): boolean;
 export declare function setSSRMode(enabled: boolean): void;
 
 /**
+ * Turn SSR mode on for one server render. Pair it with exitSSRMode():
+ * the mode stays on until every overlapping render has ended.
+ */
+export declare function enterSSRMode(): void;
+
+/**
+ * End a server render started with enterSSRMode().
+ */
+export declare function exitSSRMode(): void;
+
+/**
  * Create an isolated reactive context for testing or SSR
  */
 export declare function createContext(options?: { name?: string }): ReactiveContext;

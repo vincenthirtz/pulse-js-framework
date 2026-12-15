@@ -105,7 +105,7 @@ import pulseServerComponents from 'pulse-js-framework/vite/server-components';  
 import { addServerComponentsSupport } from 'pulse-js-framework/webpack/server-components';  // Webpack
 import rollupServerComponents from 'pulse-js-framework/rollup/server-components';  // Rollup
 
-// Lite build (about 11.6 KB gzipped)
+// Lite build (about 11.7 KB gzipped)
 import { pulse, effect, computed, el, mount, list, when } from 'pulse-js-framework/runtime/lite';
 
 // Logger

@@ -112,8 +112,8 @@ export interface PSCRateLimitErrorDetails {
   reason?: string;
   /** Milliseconds before a retry is allowed */
   retryAfter?: number;
-  /** When the limit resets: timestamp, or the X-RateLimit-Reset header on the client */
-  resetAt?: number | string | null;
+  /** When the limit resets (timestamp in ms) */
+  resetAt?: number;
   /** Maximum requests allowed */
   limit?: number;
   /** Rate-limited action */
@@ -130,7 +130,7 @@ export declare class PSCRateLimitError extends PSCSecurityError {
   /** Milliseconds before a retry is allowed */
   retryAfter: number | undefined;
   /** When the limit resets */
-  resetAt: number | string | null | undefined;
+  resetAt: number | undefined;
   /** Maximum requests allowed */
   limit: number | undefined;
   /** Rate-limited action */

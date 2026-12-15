@@ -27,6 +27,8 @@ export interface PulseErrorOptions {
   source?: string;
   /** Helpful suggestion to fix the error */
   suggestion?: string;
+  /** Underlying error, kept as `error.cause` */
+  cause?: unknown;
 }
 
 /**

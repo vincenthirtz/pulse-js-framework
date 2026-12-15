@@ -51,6 +51,29 @@ export function isSSRMode() {
  */
 export function setSSRMode(enabled) {
   ssrModeEnabled = enabled;
+  if (!enabled) ssrRenderDepth = 0;
+}
+
+/** Number of server renders in progress (they can overlap or nest). */
+let ssrRenderDepth = 0;
+
+/**
+ * Turn SSR mode on for one server render. Pair with exitSSRMode():
+ * the mode stays on until every overlapping render has ended.
+ * @internal
+ */
+export function enterSSRMode() {
+  ssrRenderDepth++;
+  ssrModeEnabled = true;
+}
+
+/**
+ * End a server render started with enterSSRMode().
+ * @internal
+ */
+export function exitSSRMode() {
+  if (ssrRenderDepth > 0) ssrRenderDepth--;
+  ssrModeEnabled = ssrRenderDepth > 0;
 }
 
 // =============================================================================

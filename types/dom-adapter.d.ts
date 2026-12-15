@@ -617,6 +617,39 @@ export declare function resetAdapter(): void;
  */
 export declare function withAdapter<T>(adapter: DOMAdapter, fn: () => T): T;
 
+/**
+ * Async context store used by withAdapterAsync(): an AsyncLocalStorage, or
+ * anything with the same getStore() and run() methods.
+ */
+export interface AdapterStorage {
+  getStore(): DOMAdapter | undefined;
+  run<R>(adapter: DOMAdapter, fn: () => R): R;
+}
+
+/**
+ * Run an async function with a DOM adapter that stays active across awaits.
+ * Uses AsyncLocalStorage when the runtime has one, so concurrent renders
+ * each see their own adapter.
+ *
+ * @example
+ * ```typescript
+ * const node = await withAdapterAsync(new MockDOMAdapter(), async () => {
+ *   const user = await loadUser();
+ *   return el('h1', user.name);
+ * });
+ * ```
+ */
+export declare function withAdapterAsync<T>(
+  adapter: DOMAdapter,
+  fn: () => T | Promise<T>
+): Promise<T>;
+
+/**
+ * Set the async context store of withAdapterAsync(), or pass null to go back
+ * to automatic detection.
+ */
+export declare function setAdapterStorage(storage: AdapterStorage | null): void;
+
 // ============================================================================
 // Default Export
 // ============================================================================
@@ -641,6 +674,8 @@ declare const _default: {
   setAdapter: typeof setAdapter;
   resetAdapter: typeof resetAdapter;
   withAdapter: typeof withAdapter;
+  withAdapterAsync: typeof withAdapterAsync;
+  setAdapterStorage: typeof setAdapterStorage;
 };
 
 export default _default;

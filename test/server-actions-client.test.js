@@ -465,7 +465,8 @@ describe('createActionInvoker - Rate Limiting', () => {
       assert.strictEqual(error.actionId, 'testAction');
       assert.strictEqual(error.reason, 'per-user');
       assert.strictEqual(error.retryAfter, 1000);
-      assert.strictEqual(error.resetAt, '2026-02-14T10:00:00Z');
+      // The header is parsed to a timestamp in ms
+      assert.strictEqual(error.resetAt, Date.parse('2026-02-14T10:00:00Z'));
       assert.strictEqual(error.limit, 10);
     }
   });

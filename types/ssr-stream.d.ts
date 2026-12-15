@@ -107,8 +107,17 @@ export interface RenderToStreamOptions {
   bootstrapScripts?: string[];
   /** Module script URLs appended after the shell */
   bootstrapModules?: string[];
-  /** Generate link preload tags (default: false; currently ignored) */
+  /**
+   * Add the preload links of `route` from `manifest` to the shell: before
+   * `</head>` in shellStart, else first (default: false)
+   */
   generatePreloadHints?: boolean;
+  /** Build manifest, or its JSON string (used by generatePreloadHints) */
+  manifest?: import('./ssr-preload.js').BuildManifest | string;
+  /** Route being rendered, e.g. '/dashboard' (used by generatePreloadHints) */
+  route?: string;
+  /** Options of generatePreloadHints (adjacent routes...) */
+  preloadOptions?: Record<string, unknown>;
 }
 
 /**

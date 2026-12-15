@@ -11,6 +11,7 @@
  */
 
 import { DOMError } from './errors.js';
+import { loggers } from './logger.js';
 
 // ============================================================================
 // DOM Adapter Interface
@@ -864,6 +865,20 @@ export class MockDOMAdapter {
 let activeAdapter = null;
 
 /**
+ * AsyncLocalStorage-like store ({ getStore(), run(value, fn) }) that keeps
+ * the adapter of withAdapterAsync() across awaits. Installed lazily.
+ * @type {{ getStore(): any, run(value: any, fn: Function): any } | null}
+ */
+let adapterStorage = null;
+
+/** True once we looked for a platform AsyncLocalStorage. */
+let adapterStorageProbed = false;
+
+/** Number of withAdapterAsync() calls running without an async store. */
+let unscopedAsyncRenders = 0;
+let warnedUnscopedOverlap = false;
+
+/**
  * Get the currently active DOM adapter.
  * Lazily initializes BrowserDOMAdapter if in browser environment.
  *
@@ -871,6 +886,10 @@ let activeAdapter = null;
  * @throws {Error} If no adapter is set and not in browser environment
  */
 export function getAdapter() {
+  if (adapterStorage !== null) {
+    const scoped = adapterStorage.getStore();
+    if (scoped) return scoped;
+  }
   if (!activeAdapter) {
     // Auto-initialize in browser environment
     if (typeof document !== 'undefined') {
@@ -930,8 +949,97 @@ export function withAdapter(adapter, fn) {
   const prevAdapter = activeAdapter;
   activeAdapter = adapter;
   try {
-    return fn();
+    // Once an async store is in use, scope through it too, so this
+    // adapter wins over an enclosing withAdapterAsync()
+    return adapterStorage !== null ? adapterStorage.run(adapter, fn) : fn();
   } finally {
+    activeAdapter = prevAdapter;
+  }
+}
+
+/**
+ * Find the platform's AsyncLocalStorage without a static import, so this
+ * module stays bundlable for the browser.
+ * @returns {Function|null}
+ */
+function findAsyncLocalStorage() {
+  if (typeof globalThis.AsyncLocalStorage === 'function') {
+    return globalThis.AsyncLocalStorage;
+  }
+  const proc = globalThis.process;
+  if (proc && typeof proc.getBuiltinModule === 'function') {
+    try {
+      const mod = proc.getBuiltinModule('node:async_hooks');
+      if (mod && typeof mod.AsyncLocalStorage === 'function') {
+        return mod.AsyncLocalStorage;
+      }
+    } catch {
+      // Not available on this runtime
+    }
+  }
+  return null;
+}
+
+/**
+ * Use a custom async context store for withAdapterAsync().
+ * Pass an AsyncLocalStorage instance (or anything with getStore() and
+ * run(value, fn)), or null to go back to automatic detection.
+ *
+ * @param {{ getStore(): any, run(value: any, fn: Function): any } | null} storage
+ *
+ * @example
+ * import { AsyncLocalStorage } from 'node:async_hooks';
+ * setAdapterStorage(new AsyncLocalStorage());
+ */
+export function setAdapterStorage(storage) {
+  adapterStorage = storage || null;
+  adapterStorageProbed = storage != null;
+}
+
+/**
+ * Run an async function with a DOM adapter that stays active across awaits.
+ *
+ * Uses AsyncLocalStorage when the runtime has it (Node 20.16+, Bun, Deno,
+ * Cloudflare Workers with nodejs_compat), so concurrent renders each see
+ * their own adapter. Without it, the adapter is set globally until the
+ * function settles, and overlapping calls can see each other's adapter.
+ *
+ * @template T
+ * @param {DOMAdapter} adapter - The adapter to use
+ * @param {() => T | Promise<T>} fn - The function to run
+ * @returns {Promise<T>} The result of fn
+ *
+ * @example
+ * const html = await withAdapterAsync(new MockDOMAdapter(), async () => {
+ *   const user = await loadUser();
+ *   return el('h1', user.name);
+ * });
+ */
+export async function withAdapterAsync(adapter, fn) {
+  if (!adapterStorageProbed) {
+    adapterStorageProbed = true;
+    const AsyncLocalStorage = findAsyncLocalStorage();
+    if (AsyncLocalStorage) adapterStorage = new AsyncLocalStorage();
+  }
+
+  if (adapterStorage) {
+    return await adapterStorage.run(adapter, fn);
+  }
+
+  if (unscopedAsyncRenders > 0 && !warnedUnscopedOverlap) {
+    warnedUnscopedOverlap = true;
+    loggers.dom.warn(
+      'withAdapterAsync: overlapping async renders without AsyncLocalStorage ' +
+      'share one global DOM adapter. Call setAdapterStorage() with an AsyncLocalStorage-like store.'
+    );
+  }
+  const prevAdapter = activeAdapter;
+  activeAdapter = adapter;
+  unscopedAsyncRenders++;
+  try {
+    return await fn();
+  } finally {
+    unscopedAsyncRenders--;
     activeAdapter = prevAdapter;
   }
 }
@@ -1614,5 +1722,7 @@ export default {
   getAdapter,
   setAdapter,
   resetAdapter,
-  withAdapter
+  withAdapter,
+  withAdapterAsync,
+  setAdapterStorage
 };

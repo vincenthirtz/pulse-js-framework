@@ -348,7 +348,8 @@ function sanitizeRedisKey(key) {
  * Redis-backed rate limit store for distributed systems.
  * Supports multi-server deployments with shared rate limits.
  *
- * Requires a Redis client instance (ioredis, node-redis, etc.)
+ * Requires a Redis client instance: node-redis (setEx), ioredis (setex)
+ * or any client whose set() accepts 'PX', milliseconds.
  *
  * Features:
  * - Distributed rate limiting
@@ -410,8 +411,17 @@ export class RedisRateLimitStore extends RateLimitStore {
     const redisKey = `${this.#prefix}${safeKey}`;
 
     if (ttl) {
-      // Redis expects TTL in seconds
-      await this.#client.setEx(redisKey, Math.ceil(ttl / 1000), serialized);
+      const client = this.#client;
+      const seconds = Math.max(1, Math.ceil(ttl / 1000));
+      if (typeof client.setEx === 'function') {
+        // node-redis v4+
+        await client.setEx(redisKey, seconds, serialized);
+      } else if (typeof client.setex === 'function') {
+        // ioredis, node-redis v3
+        await client.setex(redisKey, seconds, serialized);
+      } else {
+        await client.set(redisKey, serialized, 'PX', Math.max(1, Math.ceil(ttl)));
+      }
     } else {
       await this.#client.set(redisKey, serialized);
     }
@@ -476,8 +486,7 @@ export class RateLimiter {
   #globalLimit;
   #identify;
   #trustedIPs;
-  #buckets; // In-memory bucket cache
-  #bucketLocks; // Mutex locks per bucket key
+  #bucketLocks; // key → { mutex, pending }, removed once idle
 
   /**
    * Create rate limiter
@@ -496,8 +505,7 @@ export class RateLimiter {
     this.#globalLimit = options.global || null;
     this.#identify = options.identify || ((ctx) => ctx.ip || 'anonymous');
     this.#trustedIPs = new Set(options.trustedIPs || []);
-    this.#buckets = new Map(); // key → TokenBucket
-    this.#bucketLocks = new Map(); // key → Mutex
+    this.#bucketLocks = new Map();
   }
 
   /**
@@ -601,49 +609,59 @@ export class RateLimiter {
     // This ensures we never create multiple mutexes for the same key
     let lock = this.#bucketLocks.get(key);
     if (!lock) {
-      lock = createMutex();
+      lock = { mutex: createMutex(), pending: 0 };
       this.#bucketLocks.set(key, lock);
     }
+    lock.pending++;
 
-    // CRITICAL: Lock this bucket for the entire check-consume-save cycle
-    // This prevents race conditions where multiple concurrent requests
-    // read the same bucket state before any writes complete
-    return await lock.lock(async () => {
-      // Try to get bucket from memory cache
-      let bucket = this.#buckets.get(key);
-
-      if (!bucket) {
-        // Try to restore from storage
-        const stored = await this.#store.get(key);
-        if (stored) {
-          bucket = TokenBucket.fromJSON(stored);
-        } else {
-          // Create new bucket
-          bucket = new TokenBucket(config.maxRequests, config.windowMs, config.refillRate);
-        }
-        this.#buckets.set(key, bucket);
+    try {
+      // CRITICAL: Lock this bucket for the entire check-consume-save cycle
+      // This prevents race conditions where multiple concurrent requests
+      // read the same bucket state before any writes complete
+      return await lock.mutex.lock(() => this.#consumeFromStore(key, config));
+    } finally {
+      // Drop the lock once nobody waits on it, so one entry per visitor
+      // does not stay in memory forever
+      if (--lock.pending === 0 && this.#bucketLocks.get(key) === lock) {
+        this.#bucketLocks.delete(key);
       }
+    }
+  }
 
-      // Try to consume token (bucket has its own mutex, but we already have outer lock)
-      const result = await bucket.consume(1);
+  /**
+   * Load a bucket from the store, consume one token and save it back.
+   * The store is the only source of truth: with a shared store (Redis),
+   * every server sees the same count.
+   * @param {string} key - Bucket key
+   * @param {Object} config - Limit configuration
+   * @returns {Promise<{allowed: boolean, remaining?: number, resetAt?: number, retryAfter?: number}>}
+   * @private
+   */
+  async #consumeFromStore(key, config) {
+    const stored = await this.#store.get(key);
+    const bucket = stored
+      ? TokenBucket.fromJSON(stored)
+      : new TokenBucket(config.maxRequests, config.windowMs, config.refillRate);
 
-      // Save updated bucket to storage
-      await this.#store.set(key, bucket.toJSON(), config.windowMs * 2);
+    // Try to consume token (bucket has its own mutex, but we already have outer lock)
+    const result = await bucket.consume(1);
 
-      if (result.allowed) {
-        return {
-          allowed: true,
-          remaining: result.remaining,
-          resetAt: result.resetAt
-        };
-      } else {
-        return {
-          allowed: false,
-          retryAfter: result.resetAt - Date.now(),
-          resetAt: result.resetAt
-        };
-      }
-    });
+    // Save updated bucket to storage
+    await this.#store.set(key, bucket.toJSON(), config.windowMs * 2);
+
+    if (result.allowed) {
+      return {
+        allowed: true,
+        remaining: result.remaining,
+        resetAt: result.resetAt
+      };
+    } else {
+      return {
+        allowed: false,
+        retryAfter: result.resetAt - Date.now(),
+        resetAt: result.resetAt
+      };
+    }
   }
 
   /**
@@ -652,7 +670,6 @@ export class RateLimiter {
    * @returns {Promise<void>}
    */
   async reset(key) {
-    this.#buckets.delete(key);
     await this.#store.delete(key);
   }
 
@@ -661,7 +678,6 @@ export class RateLimiter {
    * @returns {Promise<void>}
    */
   async clear() {
-    this.#buckets.clear();
     await this.#store.clear();
   }
 
@@ -670,9 +686,11 @@ export class RateLimiter {
    * @returns {{activeBuckets: number, storeSize: number}}
    */
   getStats() {
+    const storeSize = this.#store.size || 0;
     return {
-      activeBuckets: this.#buckets.size,
-      storeSize: this.#store.size || 0
+      // Buckets live in the store; a remote store may not report a size
+      activeBuckets: storeSize,
+      storeSize
     };
   }
 
@@ -680,7 +698,7 @@ export class RateLimiter {
    * Dispose limiter and cleanup resources
    */
   dispose() {
-    this.#buckets.clear();
+    this.#bucketLocks.clear();
     if (this.#store.dispose) {
       this.#store.dispose();
     }
@@ -706,8 +724,8 @@ export class RateLimiter {
  *   perUser: { maxRequests: 100, windowMs: 60000 }
  * });
  *
- * // Returns function that accepts context and returns result
- * const result = rateLimitMiddleware({ actionId: 'createUser', ip: '192.168.1.1' });
+ * // Returns an async function that accepts a context and resolves to a result
+ * const result = await rateLimitMiddleware({ actionId: 'createUser', ip: '192.168.1.1' });
  * if (!result.allowed) {
  *   // Handle rate limit
  * }

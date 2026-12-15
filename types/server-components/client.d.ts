@@ -36,13 +36,13 @@ export declare function reconstructNode(
 
 /**
  * Rebuild the DOM tree of a PSC payload.
- * @returns A node, or an array of nodes when the root is a fragment
+ * @returns A node; a DocumentFragment when the root is a fragment
  * @throws {RuntimeError} code 'PSC_INVALID_PAYLOAD' when the root is missing
  * @example
  * const payload = await fetch('/products/123?_psc=1').then(r => r.json());
  * const tree = await reconstructPSCTree(payload);
  */
-export declare function reconstructPSCTree(payload: PSCPayload): Promise<Node | Node[] | null>;
+export declare function reconstructPSCTree(payload: PSCPayload): Promise<Node | null>;
 
 /**
  * Load a Client Component chunk with dynamic import() (cached by ID). The

@@ -10,6 +10,10 @@
 import { sanitizeError } from './error-sanitizer.js';
 import { CSRFTokenStore } from './security-csrf.js';
 import { createRateLimitMiddleware } from './security-ratelimit.js';
+import { readEnv, isProductionEnv, setResponseCookie } from './utils/http.js';
+import { loggers } from '../logger.js';
+
+const log = loggers.dom;
 
 // ============================================================
 // Server Action Registry
@@ -40,7 +44,7 @@ let globalCSRFStore = null;
 function getCSRFStore(options = {}) {
   if (!globalCSRFStore) {
     globalCSRFStore = new CSRFTokenStore({
-      secret: options.csrfSecret || process.env.CSRF_SECRET,
+      secret: options.csrfSecret || readEnv('CSRF_SECRET'),
       expiresIn: options.tokenExpiry || 3600000,
       cleanupInterval: 600000 // 10 minutes
     });
@@ -283,11 +287,10 @@ export function createServerActionMiddleware(options = {}) {
           const newToken = await store.generate({ expiresIn: tokenExpiry });
           res.setHeader('X-New-CSRF-Token', newToken);
 
-          // Update cookie for double-submit pattern
-          res.cookie('csrf-token', newToken, {
-            httpOnly: false,  // Client needs to read it
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'strict',
+          // Update cookie for double-submit pattern (readable by the client)
+          setResponseCookie(res, 'csrf-token', newToken, {
+            secure: isProductionEnv(),
+            sameSite: 'Strict',
             maxAge: tokenExpiry
           });
         }
@@ -470,6 +473,11 @@ export async function createFastifyActionPlugin(fastify, options = {}) {
         if (rotateOnUse) {
           const newToken = await store.generate({ expiresIn: tokenExpiry });
           reply.header('X-New-CSRF-Token', newToken);
+          setResponseCookie(reply, 'csrf-token', newToken, {
+            secure: isProductionEnv(),
+            sameSite: 'Strict',
+            maxAge: tokenExpiry
+          });
         }
       }
 
@@ -636,6 +644,11 @@ export function createHonoActionMiddleware(options = {}) {
         if (rotateOnUse) {
           const newToken = await store.generate({ expiresIn: tokenExpiry });
           c.header('X-New-CSRF-Token', newToken);
+          setResponseCookie(c, 'csrf-token', newToken, {
+            secure: isProductionEnv(),
+            sameSite: 'Strict',
+            maxAge: tokenExpiry
+          });
         }
       }
 
@@ -721,10 +734,13 @@ export function createHonoActionMiddleware(options = {}) {
  * Generates a new CSRF token and sets it as a cookie and returns it
  * for inclusion in HTML meta tag.
  *
- * @param {Object} res - Response object (Express/Fastify/etc.)
+ * @param {Object} res - Response: Express or Fastify reply, Hono context
+ *   (`c`), Node.js ServerResponse, Web Response or Headers
  * @param {Object} [options] - Token options
  * @param {number} [options.expiresIn=3600000] - Token expiration in ms
  * @param {string} [options.cookieName='csrf-token'] - Cookie name
+ * @param {boolean} [options.secureCookie] - Secure attribute of the cookie
+ *   (default: true when NODE_ENV is 'production')
  * @returns {Promise<string>} CSRF token
  *
  * @example
@@ -746,29 +762,16 @@ export function createHonoActionMiddleware(options = {}) {
 export async function generateCSRFTokenForResponse(res, options = {}) {
   const {
     expiresIn = 3600000,
-    cookieName = 'csrf-token'
+    cookieName = 'csrf-token',
+    secureCookie = isProductionEnv()
   } = options;
 
   const store = getCSRFStore({ tokenExpiry: expiresIn });
   const token = await store.generate({ expiresIn });
 
-  // Set cookie (double-submit pattern)
-  if (res.cookie) {
-    // Express/Fastify
-    res.cookie(cookieName, token, {
-      httpOnly: false,  // Client needs to read it
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: expiresIn
-    });
-  } else if (res.setCookie) {
-    // Hono
-    res.setCookie(cookieName, token, {
-      httpOnly: false,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'Strict',
-      maxAge: Math.floor(expiresIn / 1000)
-    });
+  // Cookie for the double-submit pattern: not HttpOnly, the client reads it
+  if (!setResponseCookie(res, cookieName, token, { secure: secureCookie, sameSite: 'Strict', maxAge: expiresIn })) {
+    log.warn('generateCSRFTokenForResponse: could not set the CSRF cookie on this response object');
   }
 
   return token;

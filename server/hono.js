@@ -81,16 +81,15 @@ export function createHonoMiddleware(options = {}) {
       const ctx = createRequestContext(c.req.raw, 'hono');
       const result = await handler(ctx);
 
-      // Handle streaming response (Hono supports Web Streams natively)
-      if (result.stream) {
-        return new Response(result.stream, {
-          status: result.status,
-          headers: result.headers
-        });
-      }
-
-      return c.html(result.body, result.status);
+      // Streamed or not, keep the status and every header of the result
+      // (Hono supports Web Streams natively)
+      return new Response(result.stream ?? result.body, {
+        status: result.status,
+        headers: result.headers
+      });
     } catch (error) {
+      // createPulseHandler() answers render errors itself; this catches
+      // failures around it, such as an unreadable request
       console.error('[Pulse/Hono] SSR Error:', error.message);
       return c.html(
         '<!DOCTYPE html><html><body><h1>Internal Server Error</h1></body></html>',

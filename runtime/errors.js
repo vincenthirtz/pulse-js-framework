@@ -17,9 +17,10 @@ export class PulseError extends Error {
    * @param {string} [options.code] - Error code for documentation lookup
    * @param {string} [options.source] - Original source code
    * @param {string} [options.suggestion] - Helpful suggestion to fix the error
+   * @param {unknown} [options.cause] - Underlying error (kept as error.cause)
    */
   constructor(message, options = {}) {
-    super(message);
+    super(message, options.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = 'PulseError';
     this.line = options.line ?? null;
     this.column = options.column ?? null;

@@ -189,7 +189,11 @@ const stream = renderToStream(() => App(), {
   timeout: 10000,
   bootstrapModules: ['/assets/main.js'],
   onShellError: (err) => console.error('Shell failed:', err),
-  onBoundaryError: (id, err) => console.error(`Boundary ${id}:`, err)
+  onBoundaryError: (id, err) => console.error(`Boundary ${id}:`, err),
+  // Optional: <link rel="modulepreload"/"preload"> tags inserted before </head>
+  generatePreloadHints: true,
+  manifest,            // build manifest (parseBuildManifest)
+  route: '/dashboard'  // route being rendered
 });
 
 // Use with Web Streams (Hono, Deno, Bun)
@@ -405,8 +409,20 @@ const payload = serializeToPSC(serverComponentTree, {
 });
 
 // Client: Reconstruct DOM from PSC payload
+// (a fragment root comes back as one DocumentFragment; on* attributes,
+// srcdoc and javascript: URLs from the payload are dropped)
 const domTree = await reconstructPSCTree(payload);
 mount('#app', domTree);
+
+// Async Server Components can create elements after an await:
+// renderServerComponentToHTML keeps its DOM adapter across awaits
+// (AsyncLocalStorage when the runtime has it), so overlapping requests
+// never see each other's nodes. Errors keep the component's error as
+// error.cause; the timeout timer is always cleared.
+const html = await renderServerComponentToHTML(async function Page({ id }) {
+  const user = await db.users.find(id);
+  return el('h1', user.name);
+}, { id: 1 }, { timeout: 5000 });
 
 // === Server-Side Rendering with Server Components ===
 
@@ -651,6 +667,8 @@ app.use(createServerActionMiddleware({
 }));
 
 // Distributed rate limiting (Redis for multi-server)
+// The store is the only source of truth, so every server shares the count.
+// Works with node-redis (setEx), ioredis (setex) or any set(key, v, 'PX', ms).
 import { createClient } from 'redis';
 import { RedisRateLimitStore } from 'pulse-js-framework/runtime/server-components';
 
@@ -662,7 +680,13 @@ app.use(createServerActionMiddleware({
   rateLimitStore: new RedisRateLimitStore(redisClient, { prefix: 'myapp:ratelimit:' })
 }));
 
+// CSRF cookie for a server-rendered page: works with Express (res.cookie),
+// @fastify/cookie (setCookie), a Hono context, a Node ServerResponse or Headers.
+// secureCookie defaults to true when NODE_ENV is 'production'.
+const csrfToken = await generateCSRFTokenForResponse(res, { secureCookie: true });
+
 // Client-side automatic retry on rate limit
+// (Retry-After in seconds or as an HTTP date; PSCRateLimitError.resetAt is a timestamp in ms)
 const createUser = createActionInvoker('createUser', {
   maxRetries: 3,      // Retry up to 3 times
   autoRetry: true     // Automatically retry on 429

@@ -86,8 +86,9 @@ export class SSRAsyncContext {
   async waitAll(timeout = 5000) {
     if (this.pending.length === 0) return;
 
+    let timer = null;
     const timeoutPromise = new Promise((_, reject) => {
-      setTimeout(() => {
+      timer = setTimeout(() => {
         reject(new Error(`[Pulse SSR] Async operations timed out after ${timeout}ms`));
       }, timeout);
     });
@@ -97,10 +98,14 @@ export class SSRAsyncContext {
       this.pending.map(p => p.promise.catch(() => null))
     );
 
-    await Promise.race([allSettled, timeoutPromise]);
-
-    // Stop collecting after wait
-    this.collecting = false;
+    try {
+      await Promise.race([allSettled, timeoutPromise]);
+    } finally {
+      // A finished wait must not keep the process alive until the timeout
+      clearTimeout(timer);
+      // Stop collecting after wait
+      this.collecting = false;
+    }
   }
 
   /**

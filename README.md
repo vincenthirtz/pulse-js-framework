@@ -421,7 +421,7 @@ one run per batch, no rerun for inactive dependencies).
 |---|---:|
 | Reactivity (`pulse`, `computed`, `effect`, `batch`) | 4.7 KB |
 | Hello world (`pulse`, `el`, `mount`) | 11.0 KB |
-| Lite build | 11.6 KB |
+| Lite build | 11.7 KB |
 | Islands client (`hydrateIslands`) | 2.3 KB |
 | Full runtime | 69.9 KB |
 

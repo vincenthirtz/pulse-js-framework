@@ -443,6 +443,7 @@
     "test:ssr-hydrator": "node test/ssr-hydrator.test.js",
     "test:ssr-mismatch": "node --test test/ssr-mismatch.test.js",
     "test:ssr-preload": "node --test test/ssr-preload.test.js",
+    "test:ssr-server-components-correctness": "node --test test/ssr-server-components-correctness.test.js",
     "test:ssr-serializer-coverage-boost": "node --test test/ssr-serializer-coverage-boost.test.js",
     "test:ssr-stream": "node --test test/ssr-stream.test.js",
     "test:store": "node test/store.test.js",

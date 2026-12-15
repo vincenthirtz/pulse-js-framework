@@ -38,7 +38,7 @@
  * });
  */
 
-import { createContext, batch, setSSRMode as setPulseSSRMode, isSSRMode } from './pulse.js';
+import { createContext, batch, setSSRMode as setPulseSSRMode, isSSRMode, enterSSRMode, exitSSRMode } from './pulse.js';
 import { MockDOMAdapter, withAdapter, getAdapter } from './dom-adapter.js';
 import { serializeToHTML, serializeChildren } from './ssr-serializer.js';
 import { SSRAsyncContext, setSSRAsyncContext, getSSRAsyncContext } from './ssr-async.js';
@@ -131,8 +131,8 @@ export async function renderToString(componentFactory, options = {}) {
     serializeState: includeState = true
   } = options;
 
-  // Enable SSR mode
-  setSSRMode(true);
+  // Enable SSR mode (stays on while any other server render overlaps)
+  enterSSRMode();
 
   // Create isolated reactive context
   const ctx = createContext({ name: 'ssr' });
@@ -146,53 +146,51 @@ export async function renderToString(componentFactory, options = {}) {
   let html = '';
   let state = null;
 
+  // Each pass runs synchronously inside the render's own reactive context,
+  // DOM adapter and async context, so they are never lost across an await
+  // and overlapping renders do not see each other's state.
+  const renderPass = (reset) => ctx.run(() => withAdapter(adapter, () => {
+    const outerAsyncCtx = getSSRAsyncContext();
+    setSSRAsyncContext(asyncCtx);
+    try {
+      if (reset) adapter.reset();
+      const result = componentFactory();
+      if (result) {
+        adapter.appendChild(adapter.getBody(), result);
+      }
+    } finally {
+      setSSRAsyncContext(outerAsyncCtx);
+    }
+  }));
+
   try {
-    // Run in isolated context
-    await ctx.run(async () => {
-      withAdapter(adapter, () => {
-        setSSRAsyncContext(asyncCtx);
+    // First render pass - collects async operations
+    renderPass(false);
 
-        // First render pass - collects async operations
-        const result = componentFactory();
-
-        if (result) {
-          adapter.appendChild(adapter.getBody(), result);
-        }
-      });
-
-      // Wait for async operations if requested
-      if (waitForAsync && asyncCtx.pendingCount > 0) {
-        try {
-          await asyncCtx.waitAll(timeout);
-        } catch (e) {
-          log.warn('SSR async timeout:', e.message);
-        }
-
-        // Second render pass with resolved data
-        withAdapter(adapter, () => {
-          adapter.reset();
-          const result = componentFactory();
-          if (result) {
-            adapter.appendChild(adapter.getBody(), result);
-          }
-        });
+    // Wait for async operations if requested
+    if (waitForAsync && asyncCtx.pendingCount > 0) {
+      try {
+        await asyncCtx.waitAll(timeout);
+      } catch (e) {
+        log.warn('SSR async timeout:', e.message);
       }
 
-      // Serialize to HTML
-      withAdapter(adapter, () => {
-        html = serializeChildren(adapter.getBody());
+      // Second render pass with resolved data
+      renderPass(true);
+    }
 
-        // Collect state if requested
-        if (includeState) {
-          state = asyncCtx.getAllResolved();
-        }
+    // Serialize to HTML
+    ctx.run(() => withAdapter(adapter, () => {
+      html = serializeChildren(adapter.getBody());
 
-        setSSRAsyncContext(null);
-      });
-    });
+      // Collect state if requested
+      if (includeState) {
+        state = asyncCtx.getAllResolved();
+      }
+    }));
   } finally {
     // Clean up
-    setSSRMode(false);
+    exitSSRMode();
     ctx.reset();
   }
 
@@ -210,7 +208,7 @@ export async function renderToString(componentFactory, options = {}) {
  * const html = renderToStringSync(() => StaticPage());
  */
 export function renderToStringSync(componentFactory) {
-  setSSRMode(true);
+  enterSSRMode();
   const ctx = createContext({ name: 'ssr-sync' });
   const adapter = new MockDOMAdapter();
 
@@ -227,7 +225,7 @@ export function renderToStringSync(componentFactory) {
       });
     });
   } finally {
-    setSSRMode(false);
+    exitSSRMode();
     ctx.reset();
   }
 

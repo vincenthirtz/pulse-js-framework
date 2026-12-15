@@ -9,10 +9,20 @@
 
 import { markClientBoundary } from './serializer.js';
 import { RuntimeError } from '../errors.js';
-import { getAdapter, MockDOMAdapter, withAdapter } from '../dom-adapter.js';
+import { MockDOMAdapter, withAdapterAsync } from '../dom-adapter.js';
+import { serializeChildren } from '../ssr-serializer.js';
 import { loggers } from '../logger.js';
 
 const log = loggers.dom;
+
+/**
+ * Name of a component for error messages.
+ * @param {unknown} component
+ * @returns {string}
+ */
+function componentName(component) {
+  return (typeof component === 'function' && component.name) || 'anonymous';
+}
 
 // ============================================================================
 // Server Component Rendering
@@ -39,6 +49,7 @@ const log = loggers.dom;
  */
 export async function renderServerComponent(component, props = {}, options = {}) {
   const timeout = options.timeout || 5000;
+  const name = componentName(component);
   const clientComponents = options.clientComponents || new Set();
 
   try {
@@ -53,19 +64,20 @@ export async function renderServerComponent(component, props = {}, options = {})
     return result;
 
   } catch (error) {
-    // Check if it's a timeout error
-    const isTimeout = error.code === 'PSC_ASYNC_COMPONENT_TIMEOUT';
+    const isTimeout = error?.code === 'PSC_ASYNC_COMPONENT_TIMEOUT';
 
     throw new RuntimeError(
       isTimeout
         ? `Server Component rendering timed out after ${timeout}ms`
-        : 'Server Component rendering failed',
+        : `Server Component rendering failed: ${name}`,
       {
         code: isTimeout ? 'PSC_SERVER_RENDER_TIMEOUT' : 'PSC_SERVER_RENDER_FAILED',
-        context: `Component: ${component.name || 'anonymous'}`,
+        context: `Component: ${name}`,
         suggestion: isTimeout
-          ? `Increase timeout or optimize component: ${component.name || 'anonymous'}`
-          : 'Check component for errors or timeout issues'
+          ? `Increase timeout or optimize component: ${name}`
+          : 'Check component for errors or timeout issues',
+        // Keep the component's own error, not our wrapper around it
+        cause: error?.code === 'PSC_ASYNC_COMPONENT_FAILED' ? error.cause : error
       }
     );
   }
@@ -96,33 +108,38 @@ export async function executeAsyncComponent(component, props, timeout = 5000) {
     });
   }
 
-  // Execute component
-  const resultPromise = Promise.resolve(component(props));
+  const name = componentName(component);
+  const timedOut = Symbol('timeout');
+  let timer = null;
 
-  // Race with timeout
-  const timeoutPromise = new Promise((_, reject) => {
-    setTimeout(() => {
-      reject(new Error(`Component execution timed out after ${timeout}ms`));
-    }, timeout);
+  // Race the component with a timer that is always cleared afterwards,
+  // so a fast render does not keep the process alive.
+  const timeoutPromise = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(timedOut), timeout);
   });
 
+  let result;
   try {
-    const result = await Promise.race([resultPromise, timeoutPromise]);
-    return result;
+    // A synchronous throw is turned into a rejection here
+    const resultPromise = new Promise((resolve) => resolve(component(props)));
+    result = await Promise.race([resultPromise, timeoutPromise]);
   } catch (error) {
-    // Check if it's a timeout error
-    const isTimeout = error.message && error.message.includes('timed out');
-
-    throw new RuntimeError(
-      isTimeout
-        ? `Component execution timed out after ${timeout}ms`
-        : 'Async component execution failed',
-      {
-        code: isTimeout ? 'PSC_ASYNC_COMPONENT_TIMEOUT' : 'PSC_ASYNC_COMPONENT_FAILED',
-        context: `Component: ${component.name || 'anonymous'}`
-      }
-    );
+    throw new RuntimeError(`Async component execution failed: ${name}`, {
+      code: 'PSC_ASYNC_COMPONENT_FAILED',
+      context: `Component: ${name}`,
+      cause: error
+    });
+  } finally {
+    clearTimeout(timer);
   }
+
+  if (result === timedOut) {
+    throw new RuntimeError(`Component execution timed out after ${timeout}ms`, {
+      code: 'PSC_ASYNC_COMPONENT_TIMEOUT',
+      context: `Component: ${name}`
+    });
+  }
+  return result;
 }
 
 // ============================================================================
@@ -247,19 +264,36 @@ function extractComponentProps(element) {
 export async function renderServerComponentToHTML(component, props = {}, options = {}) {
   const adapter = new MockDOMAdapter();
 
-  return withAdapter(adapter, async () => {
-    // Render the component
+  // The adapter must stay active across the component's awaits
+  return withAdapterAsync(adapter, async () => {
     const node = await renderServerComponent(component, props, options);
 
-    // Append to virtual body
-    if (node) {
-      adapter.appendChild(adapter.getBody(), node);
+    if (node !== null && node !== undefined && node !== false) {
+      const body = adapter.getBody();
+      if (Array.isArray(node)) {
+        for (const child of node) appendRendered(adapter, body, child);
+      } else {
+        appendRendered(adapter, body, node);
+      }
     }
 
-    // Serialize to HTML (use existing ssr-serializer)
-    const { serializeChildren } = await import('../ssr-serializer.js');
     return serializeChildren(adapter.getBody());
   });
+}
+
+/**
+ * Append a rendered value (node, string or number) to a parent.
+ * @param {MockDOMAdapter} adapter
+ * @param {any} parent
+ * @param {any} value
+ */
+function appendRendered(adapter, parent, value) {
+  if (value === null || value === undefined || value === false) return;
+  if (typeof value === 'string' || typeof value === 'number') {
+    adapter.appendChild(parent, adapter.createTextNode(String(value)));
+  } else {
+    adapter.appendChild(parent, value);
+  }
 }
 
 // ============================================================================

@@ -10,6 +10,7 @@
 import { PSCNodeType, isPSCElement, isPSCText, isPSCClientBoundary, isPSCFragment, isPSCComment } from './types.js';
 import { RuntimeError } from '../errors.js';
 import { getAdapter } from '../dom-adapter.js';
+import { safeSetAttribute } from '../utils.js';
 import { loggers } from '../logger.js';
 
 const log = loggers.dom;
@@ -90,10 +91,12 @@ export async function reconstructNode(pscNode, options = {}) {
 async function reconstructElement(pscElement, options, adapter) {
   const element = adapter.createElement(pscElement.tag);
 
-  // Set attributes/properties
+  // Set attributes. The payload crossed the network: event handler
+  // attributes, srcdoc and javascript: URLs are dropped, never applied.
   if (pscElement.props) {
     for (const [key, value] of Object.entries(pscElement.props)) {
-      adapter.setAttribute(element, key, value);
+      if (value === null || value === undefined) continue;
+      safeSetAttribute(element, key, value, {}, adapter);
     }
   }
 
@@ -361,6 +364,15 @@ export async function reconstructPSCTree(payload) {
     clientManifest: payload.clientManifest || {},
     clientComponents: {}
   });
+
+  // A fragment root gives several nodes: return them as one fragment,
+  // so the result can always be passed to appendChild/replaceChildren.
+  if (Array.isArray(root)) {
+    const adapter = getAdapter();
+    const fragment = adapter.createDocumentFragment();
+    for (const node of root) adapter.appendChild(fragment, node);
+    return fragment;
+  }
 
   return root;
 }

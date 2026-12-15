@@ -153,7 +153,7 @@ Level 7: + createNativeStorage() + NativeUI     → Hybrid mobile app
 **In practice**:
 - Named exports only (no default exports from runtime)
 - No module-level side effects
-- `runtime/lite.js` provides minimal build (about 11.6 KB gzipped)
+- `runtime/lite.js` provides minimal build (about 11.7 KB gzipped)
 - Each module is a separate import path
 - Package.json `exports` map defines precise entry points
 

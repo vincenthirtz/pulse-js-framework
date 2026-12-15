@@ -19,12 +19,14 @@
  * @module pulse-js-framework/runtime/server-components/security-csrf
  */
 
+import { setResponseCookie } from './utils/http.js';
+
 // ============================================================================
-// Crypto Utilities (Node.js and Edge Runtime Compatible)
+// Crypto Utilities (Web Crypto: Node.js, browsers, edge runtimes)
 // ============================================================================
 
 /**
- * Get crypto module (Node.js crypto or Web Crypto API)
+ * Get crypto utilities built on the Web Crypto API
  * @returns {Object} Crypto utilities
  */
 async function getCrypto() {
@@ -85,46 +87,12 @@ async function getCrypto() {
         return result === 0;
       }
     };
-  } else {
-    // Node.js crypto module
-    const crypto = await import('crypto');
-    return {
-      randomBytes: crypto.randomBytes,
-      createHmac: (algorithm, secret) => {
-        const hmac = crypto.createHmac(algorithm, secret);
-        return {
-          update: (data) => {
-            hmac.update(data);
-            return {
-              digest: (encoding) => hmac.digest(encoding)
-            };
-          }
-        };
-      },
-      timingSafeEqual: (a, b) => {
-        // String-safe constant-time comparison for Node.js
-        if (a.length !== b.length) return false;
-
-        // Use Node.js crypto.timingSafeEqual if available
-        if (crypto.timingSafeEqual) {
-          try {
-            const bufA = Buffer.from(a, 'utf8');
-            const bufB = Buffer.from(b, 'utf8');
-            return crypto.timingSafeEqual(bufA, bufB);
-          } catch (e) {
-            // Fallback if buffer creation fails
-          }
-        }
-
-        // Manual constant-time comparison for strings
-        let result = 0;
-        for (let i = 0; i < a.length; i++) {
-          result |= a.charCodeAt(i) ^ b.charCodeAt(i);
-        }
-        return result === 0;
-      }
-    };
   }
+
+  // Node.js >= 20 (required by Pulse), browsers, Deno, Bun and edge runtimes
+  // all provide Web Crypto. Importing Node's crypto module here would make
+  // every bundle importing runtime/server-components fail in browsers.
+  throw new Error('CSRF protection needs the Web Crypto API (globalThis.crypto.subtle)');
 }
 
 // Cache crypto instance
@@ -492,6 +460,8 @@ export async function validateCSRFToken(token, secret, options = {}) {
  * @param {boolean} [options.rotateOnUse=false] - Generate new token after validation
  * @param {string} [options.headerName='x-csrf-token'] - Request header name
  * @param {string} [options.cookieName='csrf-token'] - Cookie name for double-submit
+ * @param {boolean} [options.secureCookie=true] - Secure attribute of the cookie
+ *   updated on rotation (set false only for local development over http)
  * @returns {Function} Middleware function
  *
  * @example
@@ -566,11 +536,10 @@ export function createCSRFMiddleware(options = {}) {
         res.setHeader?.('X-New-CSRF-Token', newToken);
         res.set?.('X-New-CSRF-Token', newToken);
 
-        // Update cookie if using double-submit pattern
-        res.cookie?.(cookieName, newToken, {
-          httpOnly: false,  // Client needs to read it
+        // Update cookie if using double-submit pattern (readable by the client)
+        setResponseCookie(res, cookieName, newToken, {
           secure: secureCookie,
-          sameSite: 'strict',
+          sameSite: 'Strict',
           maxAge: expiresIn
         });
       }

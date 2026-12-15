@@ -201,12 +201,25 @@ export declare function createHonoActionMiddleware(
 // CSRF helpers
 // ============================================================================
 
-/** Response on which generateCSRFTokenForResponse sets the token cookie */
+/**
+ * Response on which generateCSRFTokenForResponse sets the token cookie:
+ * an Express response (cookie), a reply with setCookie (@fastify/cookie),
+ * a Hono context (header), a Node ServerResponse or Fastify reply
+ * (setHeader/header), or a Fetch Headers object (append).
+ */
 export interface CSRFTokenResponse {
-  /** Express/Fastify */
+  /** Express */
   cookie?(name: string, value: string, options: CSRFCookieOptions): unknown;
-  /** Hono-style */
+  /** @fastify/cookie */
   setCookie?(name: string, value: string, options: CSRFCookieOptions): unknown;
+  /** Hono context or Fastify reply */
+  header?(name: string, value: string, options?: { append?: boolean }): unknown;
+  /** Node ServerResponse */
+  setHeader?(name: string, value: any): unknown;
+  /** Node ServerResponse */
+  getHeader?(name: string): unknown;
+  /** Fetch Headers */
+  append?(name: string, value: string): unknown;
 }
 
 /** Options of generateCSRFTokenForResponse */
@@ -215,6 +228,8 @@ export interface CSRFTokenForResponseOptions {
   expiresIn?: number;
   /** Cookie name (default: 'csrf-token') */
   cookieName?: string;
+  /** Secure attribute of the cookie (default: true when NODE_ENV is 'production') */
+  secureCookie?: boolean;
 }
 
 /**

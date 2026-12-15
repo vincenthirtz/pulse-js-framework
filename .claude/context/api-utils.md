@@ -81,7 +81,7 @@ hmr.dispose(() => {
 
 ### Lite Build (runtime/lite.js)
 
-Smaller bundle (about 11.6 KB gzipped, measured by `npm run size`) with core reactivity and DOM helpers only. Use for simple apps that don't need router, store, or advanced features.
+Smaller bundle (about 11.7 KB gzipped, measured by `npm run size`) with core reactivity and DOM helpers only. Use for simple apps that don't need router, store, or advanced features.
 
 ```javascript
 import {
@@ -311,7 +311,8 @@ import {
   // Mock nodes for testing
   MockNode, MockElement, MockTextNode, MockCommentNode, MockDocumentFragment,
   // Adapter management
-  getAdapter, setAdapter, resetAdapter, withAdapter
+  getAdapter, setAdapter, resetAdapter, withAdapter,
+  withAdapterAsync, setAdapterStorage
 } from 'pulse-js-framework/runtime/dom-adapter';
 
 // === Browser (default) ===
@@ -357,6 +358,14 @@ const result = withAdapter(new MockDOMAdapter(), () => {
   return el('div.test', 'Hello');
 });
 // Original adapter restored after
+
+// === Async scope (adapter kept across awaits) ===
+const node = await withAdapterAsync(new MockDOMAdapter(), async () => {
+  const user = await loadUser();
+  return el('h1', user.name);   // still the mock adapter
+});
+// Uses AsyncLocalStorage when available (Node 20.16+, Bun, Deno, Workers with
+// nodejs_compat); otherwise call setAdapterStorage(new AsyncLocalStorage()).
 
 // === Custom adapter ===
 // Implement DOMAdapter interface for custom rendering targets

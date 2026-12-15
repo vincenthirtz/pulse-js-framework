@@ -41,6 +41,38 @@ function sleep(ms) {
 const actionRegistry = new Map(); // actionId → { endpoint, method }
 
 /**
+ * Milliseconds to wait from a Retry-After header: delay in seconds or an
+ * HTTP date (RFC 9110). Falls back to 1s when missing or unreadable.
+ * @param {string|null} header
+ * @returns {number}
+ */
+function parseRetryAfter(header) {
+  if (!header) return 1000;
+  const trimmed = header.trim();
+  if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;
+  const date = Date.parse(trimmed);
+  if (!Number.isNaN(date)) return Math.max(0, date - Date.now());
+  return 1000;
+}
+
+/**
+ * Timestamp (ms) from an X-RateLimit-Reset header: an ISO date or a number.
+ * @param {string|null} header
+ * @returns {number|undefined}
+ */
+function parseResetAt(header) {
+  if (!header) return undefined;
+  const trimmed = header.trim();
+  if (/^\d+$/.test(trimmed)) {
+    const n = Number(trimmed);
+    // Seconds since the epoch (common convention) or milliseconds
+    return n < 1e12 ? n * 1000 : n;
+  }
+  const date = Date.parse(trimmed);
+  return Number.isNaN(date) ? undefined : date;
+}
+
+/**
  * Register a Server Action
  * @param {string} actionId - Unique action identifier
  * @param {Object} config - Action configuration
@@ -161,8 +193,7 @@ export function createActionInvoker(actionId, options = {}) {
 
         // Handle rate limiting (429)
         if (response.status === 429) {
-          const retryAfterHeader = response.headers.get('Retry-After');
-          const retryAfter = retryAfterHeader ? parseInt(retryAfterHeader, 10) * 1000 : 1000;
+          const retryAfter = parseRetryAfter(response.headers.get('Retry-After'));
 
           // Parse error details
           let errorData = {};
@@ -184,7 +215,7 @@ export function createActionInvoker(actionId, options = {}) {
             actionId,
             reason: errorData.reason,
             retryAfter,
-            resetAt: response.headers.get('X-RateLimit-Reset'),
+            resetAt: parseResetAt(response.headers.get('X-RateLimit-Reset')),
             limit: parseInt(response.headers.get('X-RateLimit-Limit') || '0', 10)
           });
         }

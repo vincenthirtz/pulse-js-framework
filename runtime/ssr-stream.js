@@ -8,11 +8,12 @@
  * @module pulse-js-framework/runtime/ssr-stream
  */
 
-import { createContext, batch, setSSRMode as setPulseSSRMode } from './pulse.js';
+import { createContext, batch, enterSSRMode, exitSSRMode } from './pulse.js';
 import { MockDOMAdapter, withAdapter } from './dom-adapter.js';
 import { serializeToHTML, serializeChildren, escapeAttr } from './ssr-serializer.js';
 import { SSRAsyncContext, setSSRAsyncContext } from './ssr-async.js';
 import { loggers } from './logger.js';
+import { generatePreloadHints as buildPreloadHints } from './ssr-preload.js';
 
 const log = loggers.dom;
 
@@ -145,8 +146,31 @@ export function createReplacementScript(id, html) {
  * @property {Function} [onBoundaryError] - Error callback for async boundary
  * @property {string[]} [bootstrapScripts] - Script URLs to include in shell
  * @property {string[]} [bootstrapModules] - Module script URLs to include
- * @property {boolean} [generatePreloadHints=false] - Generate link preload tags
+ * @property {boolean} [generatePreloadHints=false] - Add preload links for `route`,
+ *   from `manifest`, to the shell (before </head> in shellStart, else first)
+ * @property {Object|string} [manifest] - Build manifest (see parseBuildManifest)
+ * @property {string} [route] - Route being rendered, e.g. '/dashboard'
+ * @property {Object} [preloadOptions] - Options of generatePreloadHints
  */
+
+/**
+ * Shell start with the route's preload links: before </head> when the shell
+ * has one, else at the start.
+ * @param {string} shellStart - HTML before the app content
+ * @param {RenderToStreamOptions} options - Streaming options
+ * @returns {string}
+ */
+function withPreloadHints(shellStart, options) {
+  if (!options.generatePreloadHints) return shellStart;
+  if (!options.manifest || !options.route) {
+    log.warn('renderToStream: generatePreloadHints needs the manifest and route options');
+    return shellStart;
+  }
+  const links = buildPreloadHints(options.manifest, options.route, options.preloadOptions);
+  if (!links) return shellStart;
+  const head = shellStart.search(/<\/head>/i);
+  return head === -1 ? links + shellStart : shellStart.slice(0, head) + links + shellStart.slice(head);
+}
 
 /**
  * Render a component tree to a ReadableStream.
@@ -175,7 +199,6 @@ export function createReplacementScript(id, html) {
  */
 export function renderToStream(componentFactory, options = {}) {
   const {
-    shellStart = '',
     shellEnd = '',
     timeout = 10000,
     onShellError = null,
@@ -183,10 +206,22 @@ export function renderToStream(componentFactory, options = {}) {
     bootstrapScripts = [],
     bootstrapModules = []
   } = options;
+  const shellStart = withPreloadHints(options.shellStart ?? '', options);
 
   const streamCtx = new SSRStreamContext({ timeout, onShellError, onBoundaryError });
 
   let streamController;
+
+  // SSR mode is held for the whole stream and released exactly once,
+  // whether it ends, fails or is cancelled.
+  let ssrModeHeld = false;
+  let streamClosed = false;
+  const releaseSSRMode = () => {
+    if (ssrModeHeld) {
+      ssrModeHeld = false;
+      exitSSRMode();
+    }
+  };
 
   const stream = new ReadableStream({
     start(controller) {
@@ -196,8 +231,12 @@ export function renderToStream(componentFactory, options = {}) {
       // Run SSR in microtask to allow stream to be returned first
       Promise.resolve().then(async () => {
         try {
+          // Cancelled before the render started
+          if (streamClosed) return;
+
           // Enable SSR mode
-          setPulseSSRMode(true);
+          enterSSRMode();
+          ssrModeHeld = true;
 
           const ctx = createContext({ name: 'ssr-stream' });
           const asyncCtx = new SSRAsyncContext();
@@ -210,14 +249,16 @@ export function renderToStream(componentFactory, options = {}) {
             ctx.run(() => {
               withAdapter(adapter, () => {
                 setSSRAsyncContext(asyncCtx);
+                try {
+                  const result = componentFactory();
+                  if (result) {
+                    adapter.appendChild(adapter.getBody(), result);
+                  }
 
-                const result = componentFactory();
-                if (result) {
-                  adapter.appendChild(adapter.getBody(), result);
+                  shellHtml = serializeChildren(adapter.getBody());
+                } finally {
+                  setSSRAsyncContext(null);
                 }
-
-                shellHtml = serializeChildren(adapter.getBody());
-                setSSRAsyncContext(null);
               });
             });
           } catch (shellError) {
@@ -225,8 +266,9 @@ export function renderToStream(componentFactory, options = {}) {
               onShellError(shellError);
             }
             log.error('SSR shell render error:', shellError.message);
+            streamClosed = true;
             controller.close();
-            setPulseSSRMode(false);
+            releaseSSRMode();
             ctx.reset();
             return;
           }
@@ -258,6 +300,9 @@ export function renderToStream(componentFactory, options = {}) {
 
               const boundaryPromise = Promise.resolve(promise)
                 .then(async () => {
+                  // Too late: the stream already ended (timeout or cancel)
+                  if (streamClosed) return;
+
                   // Re-render with resolved data
                   const boundaryAdapter = new MockDOMAdapter();
                   const boundaryCtx = createContext({ name: `ssr-boundary-${boundaryId}` });
@@ -267,17 +312,22 @@ export function renderToStream(componentFactory, options = {}) {
                     boundaryCtx.run(() => {
                       withAdapter(boundaryAdapter, () => {
                         setSSRAsyncContext(asyncCtx);
-                        const result = componentFactory();
-                        if (result) {
-                          boundaryAdapter.appendChild(boundaryAdapter.getBody(), result);
+                        try {
+                          const result = componentFactory();
+                          if (result) {
+                            boundaryAdapter.appendChild(boundaryAdapter.getBody(), result);
+                          }
+                          boundaryHtml = serializeChildren(boundaryAdapter.getBody());
+                        } finally {
+                          setSSRAsyncContext(null);
                         }
-                        boundaryHtml = serializeChildren(boundaryAdapter.getBody());
-                        setSSRAsyncContext(null);
                       });
                     });
 
-                    const script = createReplacementScript(boundaryId, boundaryHtml);
-                    controller.enqueue(encoder.encode(script));
+                    if (!streamClosed) {
+                      const script = createReplacementScript(boundaryId, boundaryHtml);
+                      controller.enqueue(encoder.encode(script));
+                    }
                   } finally {
                     boundaryCtx.reset();
                   }
@@ -293,27 +343,39 @@ export function renderToStream(componentFactory, options = {}) {
             }
 
             // Wait for all boundaries with timeout
+            let timer = null;
             const timeoutPromise = new Promise(resolve => {
-              setTimeout(() => {
+              timer = setTimeout(() => {
                 log.warn(`SSR streaming timed out after ${timeout}ms`);
                 resolve();
               }, timeout);
             });
 
-            await Promise.race([
-              Promise.allSettled(boundaryPromises),
-              timeoutPromise
-            ]);
+            try {
+              await Promise.race([
+                Promise.allSettled(boundaryPromises),
+                timeoutPromise
+              ]);
+            } finally {
+              clearTimeout(timer);
+            }
           }
 
           // Enqueue shell end and close
+          if (streamClosed) {
+            // Cancelled by the consumer while boundaries were pending
+            releaseSSRMode();
+            ctx.reset();
+            return;
+          }
           if (shellEnd) {
             controller.enqueue(encoder.encode(shellEnd));
           }
+          streamClosed = true;
           controller.close();
 
           // Clean up
-          setPulseSSRMode(false);
+          releaseSSRMode();
           ctx.reset();
 
         } catch (err) {
@@ -323,14 +385,15 @@ export function renderToStream(componentFactory, options = {}) {
           } catch {
             // Controller may already be closed
           }
-          setPulseSSRMode(false);
+          releaseSSRMode();
         }
       });
     },
 
     cancel() {
       // Stream was cancelled by consumer
-      setPulseSSRMode(false);
+      streamClosed = true;
+      releaseSSRMode();
     }
   });
 

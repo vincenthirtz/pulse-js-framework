@@ -158,6 +158,7 @@ const testGroups = {
     'test:ssr-hydrator',
     'test:ssr-mismatch',
     'test:ssr-preload',
+    'test:ssr-server-components-correctness',
     'test:ssr-stream',
   ],
   loaders: [
