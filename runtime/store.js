@@ -15,7 +15,7 @@
  * actions.increment();
  */
 
-import { pulse, computed, effect, batch } from './pulse.js';
+import { pulse, computed, effect, batch, untrack } from './pulse.js';
 import { loggers, createLogger } from './logger.js';
 import { Errors, createErrorMessage } from './errors.js';
 import { DANGEROUS_KEYS } from './security.js';
@@ -61,6 +61,26 @@ const MAX_NESTING_DEPTH = 10;
  * @type {Set<string>}
  */
 const INVALID_TYPES = new Set(['function', 'symbol']);
+
+/**
+ * Store methods: state keys with these names would hide them
+ * @type {Set<string>}
+ */
+const STORE_METHODS = new Set(['$getState', '$setState', '$reset', '$subscribe', '$pulses']);
+
+/**
+ * Whether a value is a plain object (literal or Object.create(null)), the
+ * only objects split into nested pulses: a Date, Map or class instance
+ * stays one value.
+ * @private
+ * @param {*} value
+ * @returns {boolean}
+ */
+function isPlainObject(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
 
 // ============================================================================
 // Validation Cache - Optimized O(1) for unchanged values
@@ -132,6 +152,8 @@ function validateStateValue(value, path = 'state', seen = new WeakSet(), useCach
   // Check objects for circular references and nested invalid types
   if (value !== null && valueType === 'object') {
     // Check for circular reference
+    // `seen` holds the objects on the current path only: the same object
+    // under two keys is shared, not circular
     if (seen.has(value)) {
       const error = new TypeError(
         createErrorMessage({
@@ -144,30 +166,39 @@ function validateStateValue(value, path = 'state', seen = new WeakSet(), useCach
       throw error;
     }
     seen.add(value);
+    try {
+      // Optimization: an object whose own values did not change only needs
+      // its nested objects checked (they may have been mutated)
+      if (useCache && !Array.isArray(value)) {
+        const cached = _validationCache.get(value);
+        if (cached && _shallowEqual(value, cached)) {
+          for (let i = 0; i < cached.values.length; i++) {
+            const val = cached.values[i];
+            if (val !== null && typeof val === 'object') {
+              validateStateValue(val, `${path}.${cached.keys[i]}`, seen, useCache);
+            }
+          }
+          return;
+        }
+      }
 
-    // Optimization: Check cache for shallow equality
-    if (useCache && !Array.isArray(value)) {
-      const cached = _validationCache.get(value);
-      if (cached && _shallowEqual(value, cached)) {
-        // Object structure unchanged, skip deep validation
-        return;
+      // Validate array elements
+      if (Array.isArray(value)) {
+        for (let i = 0; i < value.length; i++) {
+          validateStateValue(value[i], `${path}[${i}]`, seen, useCache);
+        }
+      } else {
+        // Validate object properties
+        for (const [key, val] of Object.entries(value)) {
+          validateStateValue(val, `${path}.${key}`, seen, useCache);
+        }
+        // Cache this object for future shallow equality checks
+        if (useCache) {
+          _cacheObject(value);
+        }
       }
-    }
-
-    // Validate array elements
-    if (Array.isArray(value)) {
-      for (let i = 0; i < value.length; i++) {
-        validateStateValue(value[i], `${path}[${i}]`, seen, useCache);
-      }
-    } else {
-      // Validate object properties
-      for (const [key, val] of Object.entries(value)) {
-        validateStateValue(val, `${path}.${key}`, seen, useCache);
-      }
-      // Cache this object for future shallow equality checks
-      if (useCache) {
-        _cacheObject(value);
-      }
+    } finally {
+      seen.delete(value);
     }
   }
 }
@@ -231,21 +262,30 @@ function safeDeserialize(savedState, schema) {
   for (const [key, value] of Object.entries(savedState)) {
     // Block dangerous keys that could pollute prototypes
     if (DANGEROUS_KEYS.has(key)) {
-      log.warn(`Blocked potentially dangerous key in persisted state: "${key}"`);
+      log.warn(`Blocked dangerous key in persisted state: "${key}"`);
       continue;
     }
 
-    // Only allow keys that exist in the schema (initial state)
-    if (!(key in schema)) {
+    // Only allow keys that exist in the schema (own keys, not 'toString')
+    if (!Object.prototype.hasOwnProperty.call(schema, key)) {
       continue;
     }
 
-    // Recursively validate nested objects
-    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-      if (typeof schema[key] === 'object' && schema[key] !== null && !Array.isArray(schema[key])) {
-        result[key] = safeDeserialize(value, schema[key]);
+    const expected = schema[key];
+
+    // A nested object keeps its shape: saved keys over the schema defaults,
+    // so keys added to the app since the save still exist
+    if (isPlainObject(expected)) {
+      if (isPlainObject(value)) {
+        result[key] = { ...expected, ...safeDeserialize(value, expected) };
       }
-      // If schema expects primitive but got object, skip it
+      // Anything else where an object is expected is dropped
+      continue;
+    }
+
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      // Object saved where the schema has no object: sanitize it
+      result[key] = sanitizeValue(value, 0);
     } else if (Array.isArray(value)) {
       // Sanitize arrays to remove dangerous keys from nested objects
       result[key] = sanitizeValue(value, 0);
@@ -280,13 +320,14 @@ function safeDeserialize(savedState, schema) {
  */
 export function createStore(initialState = {}, options = {}) {
   const { persist = false, storageKey = 'pulse-store' } = options;
+  const canPersist = persist && typeof localStorage !== 'undefined';
 
   // Validate initial state
   validateStateValue(initialState, 'initialState');
 
   // Load persisted state if enabled
   let state = initialState;
-  if (persist && typeof localStorage !== 'undefined') {
+  if (canPersist) {
     try {
       const saved = localStorage.getItem(storageKey);
       if (saved) {
@@ -299,69 +340,141 @@ export function createStore(initialState = {}, options = {}) {
     }
   }
 
-  // Create pulses for each state property
+  // Every pulse of the store, by full key ('count', 'user', 'user.name')
   /** @type {Object.<string, Pulse>} */
   const pulses = {};
   const store = {};
+  // Top-level state keys: what snapshots, persistence and reset cover
+  const topKeys = [];
+  // Raw set of each pulse (without the parent/child syncing below)
+  const rawSets = new Map();
+  // fullKey -> { parentKey, name } for nested pulses
+  const parents = new Map();
+  // fullKey -> child names, for nested objects
+  const containers = new Map();
+
+  /**
+   * Set a pulse and its nested pulses, without syncing upwards
+   * @private
+   */
+  function setDown(fullKey, value) {
+    rawSets.get(fullKey)(value);
+    const children = containers.get(fullKey);
+    if (children) {
+      const obj = isPlainObject(value) ? value : null;
+      for (const name of children) {
+        setDown(`${fullKey}.${name}`, obj ? obj[name] : undefined);
+      }
+    }
+  }
+
+  /**
+   * After a nested pulse changed, give its parents a new object with it
+   * @private
+   */
+  function setUp(fullKey, value) {
+    const link = parents.get(fullKey);
+    if (!link) return;
+    const parentPulse = pulses[link.parentKey];
+    const current = parentPulse.peek();
+    if (isPlainObject(current) && current[link.name] === value) return;
+    const next = { ...(isPlainObject(current) ? current : {}), [link.name]: value };
+    rawSets.get(link.parentKey)(next);
+    setUp(link.parentKey, next);
+  }
+
+  /**
+   * Register a pulse. Its set() keeps the tree consistent: setting a nested
+   * object updates its children, setting a child updates its parents.
+   * @private
+   */
+  function register(fullKey, p) {
+    pulses[fullKey] = p;
+    const rawSet = p.set.bind(p);
+    rawSets.set(fullKey, rawSet);
+    p.set = (value) => {
+      batch(() => {
+        setDown(fullKey, value);
+        setUp(fullKey, value);
+      });
+    };
+    return p;
+  }
 
   /**
    * Create a pulse for a state value, handling nested objects
    * @private
-   * @param {string} key - State key
+   * @param {string} key - Full state key
    * @param {*} value - Initial value
    * @param {number} [depth=0] - Current nesting depth
+   * @param {*} [shape=value] - Initial-state value: it decides the store's
+   *   shape, whatever was persisted
    * @returns {Pulse|Object} Pulse or nested object of pulses
    */
-  function createPulse(key, value, depth = 0) {
+  function createPulse(key, value, depth = 0, shape = value) {
     // Prevent excessive nesting depth
     if (depth > MAX_NESTING_DEPTH) {
       log.warn(`Max nesting depth (${MAX_NESTING_DEPTH}) exceeded for key: "${key}". Flattening to single pulse.`);
-      const p = pulse(value);
-      pulses[key] = p;
-      return p;
+      return register(key, pulse(value));
     }
 
-    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-      // Create a pulse for the nested object itself (for $setState support)
-      const objectPulse = pulse(value);
-      pulses[key] = objectPulse;
+    if (isPlainObject(value) && isPlainObject(shape)) {
+      // A pulse for the nested object itself (for $setState and snapshots)
+      register(key, pulse(value));
 
-      // Also create nested pulses for individual properties
+      // And nested pulses for its properties
       const nested = {};
+      const children = [];
       for (const [k, v] of Object.entries(value)) {
-        nested[k] = createPulse(`${key}.${k}`, v, depth + 1);
+        if (isIgnoredKey(`${key}.${k}`, k)) continue;
+        children.push(k);
+        parents.set(`${key}.${k}`, { parentKey: key, name: k });
+        nested[k] = createPulse(`${key}.${k}`, v, depth + 1, shape[k]);
       }
+      containers.set(key, children);
       return nested;
     }
 
-    const p = pulse(value);
-    pulses[key] = p;
-    return p;
+    return register(key, pulse(value));
   }
 
   // Initialize state
   for (const [key, value] of Object.entries(state)) {
-    store[key] = createPulse(key, value);
+    if (isIgnoredKey(key, key)) continue;
+    topKeys.push(key);
+    store[key] = createPulse(key, value, 0, initialState[key]);
   }
 
-  // Sync nested pulses for persisted state to ensure consistency
-  if (persist && typeof localStorage !== 'undefined') {
-    for (const [key, value] of Object.entries(state)) {
-      if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-        updateNestedPulses(key, value);
-      }
+  /**
+   * Whether a state key is dropped: dangerous ('__proto__') or, at the top
+   * level, the name of a store method ('$reset')
+   * @private
+   */
+  function isIgnoredKey(fullKey, name) {
+    if (!DANGEROUS_KEYS.has(name) && (fullKey !== name || !STORE_METHODS.has(name))) return false;
+    log.warn(`Ignored state key "${fullKey}" (dangerous or reserved)`);
+    return true;
+  }
+
+  /**
+   * Snapshot of the top-level state; nested objects come from their pulse,
+   * kept in step with the nested pulses
+   * @private
+   */
+  function snapshot(read) {
+    const result = {};
+    for (const key of topKeys) {
+      result[key] = read(pulses[key]);
     }
+    return result;
   }
 
   // Persist state changes
-  if (persist) {
+  if (canPersist) {
     effect(() => {
-      const snapshot = {};
-      for (const [key, p] of Object.entries(pulses)) {
-        snapshot[key] = p.get();
-      }
+      const data = snapshot(p => p.get());
       try {
-        localStorage.setItem(storageKey, JSON.stringify(snapshot));
+        localStorage.setItem(storageKey, JSON.stringify(data));
       } catch (e) {
         log.warn('Failed to persist state:', e);
       }
@@ -373,30 +486,7 @@ export function createStore(initialState = {}, options = {}) {
    * @returns {Object} Plain object with current values
    */
   function getState() {
-    const snapshot = {};
-    for (const [key, p] of Object.entries(pulses)) {
-      snapshot[key] = p.peek();
-    }
-    return snapshot;
-  }
-
-  /**
-   * Update nested pulses recursively when a parent object is updated
-   * @private
-   * @param {string} prefix - The key prefix (e.g., 'user')
-   * @param {Object} obj - The new object value
-   */
-  function updateNestedPulses(prefix, obj) {
-    for (const [k, v] of Object.entries(obj)) {
-      const fullKey = `${prefix}.${k}`;
-      if (pulses[fullKey]) {
-        pulses[fullKey].set(v);
-        // Recursively update deeper nested objects
-        if (typeof v === 'object' && v !== null && !Array.isArray(v)) {
-          updateNestedPulses(fullKey, v);
-        }
-      }
-    }
+    return snapshot(p => p.peek());
   }
 
   /**
@@ -404,7 +494,9 @@ export function createStore(initialState = {}, options = {}) {
    * Supports both top-level and nested object updates
    *
    * Validation: Uses cached shallow equality to validate updates efficiently.
-   * O(1) for unchanged objects, O(m) for changed subtrees.
+   *
+   * A nested object is replaced: its pulses for keys the new object lacks
+   * become undefined.
    *
    * @param {Object} updates - Key-value pairs to update
    * @returns {void}
@@ -422,54 +514,40 @@ export function createStore(initialState = {}, options = {}) {
 
     batch(() => {
       for (const [key, value] of Object.entries(updates)) {
-        if (pulses[key]) {
+        // Own keys only: 'constructor' or 'toString' are not state
+        if (Object.prototype.hasOwnProperty.call(pulses, key)) {
           pulses[key].set(value);
-          // If the value is an object, also update nested pulses
-          if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-            updateNestedPulses(key, value);
-          }
+        } else {
+          log.warn(`$setState: unknown state key "${key}" ignored`);
         }
       }
     });
   }
 
   /**
-   * Reset state to initial values
+   * Reset state to initial values (nested values included)
    * @returns {void}
    */
   function reset() {
     batch(() => {
-      for (const [key, value] of Object.entries(initialState)) {
-        if (pulses[key]) {
-          pulses[key].set(value);
+      for (const key of topKeys) {
+        if (Object.prototype.hasOwnProperty.call(initialState, key)) {
+          pulses[key].set(initialState[key]);
         }
       }
     });
   }
 
   /**
-   * Get a tracked snapshot of the current state (registers reactive dependencies).
-   * Unlike getState() which uses peek(), this uses get() so effects re-run on changes.
-   * @private
-   * @returns {Object} Plain object with current values
-   */
-  function getTrackedState() {
-    const snapshot = {};
-    for (const [key, p] of Object.entries(pulses)) {
-      snapshot[key] = p.get();
-    }
-    return snapshot;
-  }
-
-  /**
-   * Subscribe to all state changes
+   * Subscribe to all state changes. The callback runs now and after each
+   * change; what it reads is not tracked.
    * @param {function(Object): void} callback - Called with current state on each change
    * @returns {function(): void} Unsubscribe function
    */
   function subscribe(callback) {
     return effect(() => {
-      const state = getTrackedState();
-      callback(state);
+      const current = snapshot(p => p.get());
+      untrack(() => callback(current));
     });
   }
 
@@ -609,15 +687,13 @@ export function createModuleStore(modules) {
   for (const [name, module] of Object.entries(modules)) {
     const { state = {}, actions = {}, getters = {} } = module;
 
-    const store = createStore(state);
-    const boundActions = createActions(store, actions);
-    const boundGetters = createGetters(store, getters);
+    // Actions and getters get the whole module (state, actions, getters),
+    // so an action can call another action or read a getter
+    const moduleStore = { ...createStore(state) };
+    Object.assign(moduleStore, createActions(moduleStore, actions));
+    Object.assign(moduleStore, createGetters(moduleStore, getters));
 
-    stores[name] = {
-      ...store,
-      ...boundActions,
-      ...boundGetters
-    };
+    stores[name] = moduleStore;
 
     // Also expose at root level
     rootStore[name] = stores[name];
@@ -720,12 +796,13 @@ export function historyPlugin(store, maxHistory = 50) {
   const originalSetState = store.$setState;
 
   store.$setState = (updates) => {
+    // Apply first: an invalid update throws and must not drop the redo states
+    originalSetState(updates);
+
     // Remove any future states if we're not at the end
     if (currentIndex < history.length - 1) {
       history.splice(currentIndex + 1);
     }
-
-    originalSetState(updates);
 
     // Add new state to history
     history.push(store.$getState());

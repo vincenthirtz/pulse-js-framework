@@ -63,6 +63,7 @@ const testGroups = {
   ],
   state: [
     'test:store',
+    'test:store-correctness',
     'test:context',
     'test:context-stress',
   ],

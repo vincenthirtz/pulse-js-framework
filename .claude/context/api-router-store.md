@@ -218,9 +218,17 @@ const store = createStore(
 // Store methods
 store.$getState();              // Get snapshot of all values (without tracking)
 store.$setState({ theme: 'dark', user: { name: 'John' } });  // Batch update
-store.$reset();                 // Reset to initial state
-store.$subscribe(state => console.log('State changed:', state));
+store.$reset();                 // Reset to initial state (nested values too)
+store.$subscribe(state => console.log('State changed:', state)); // runs now and on each change
 store.$pulses;                  // Access underlying pulse objects
+
+// Nested plain objects: one pulse per property, kept in step with the object
+const prefs = createStore({ settings: { theme: 'dark', font: { size: 14 } } });
+prefs.settings.font.size.set(16);          // $getState().settings.font.size === 16
+prefs.$setState({ settings: { theme: 'light' } }); // replaces: font is now undefined
+// The shape follows the initial state: a Date, Map or class instance, or a
+// key initialised to null, stays one pulse. Persisted state keeps keys
+// added to a nested object since it was saved.
 
 // Actions (bound to store)
 const actions = createActions(store, {

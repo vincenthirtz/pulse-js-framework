@@ -24,7 +24,7 @@
     {
       "name": "store",
       "code": "export { createStore, createActions } from './runtime/store.js';",
-      "gzip": 7800
+      "gzip": 8150
     },
     {
       "name": "form",
