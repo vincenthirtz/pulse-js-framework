@@ -158,14 +158,16 @@ export declare function provideMany<T extends [Context<any>, any][]>(
   children: (() => any) | any
 ): any;
 
-export default {
-  createContext,
-  useContext,
-  Provider,
-  Consumer,
-  isContext,
-  getContextDepth,
-  disposeContext,
-  useContextSelector,
-  provideMany
+declare const _default: {
+  createContext: typeof createContext;
+  useContext: typeof useContext;
+  Provider: typeof Provider;
+  Consumer: typeof Consumer;
+  isContext: typeof isContext;
+  getContextDepth: typeof getContextDepth;
+  disposeContext: typeof disposeContext;
+  useContextSelector: typeof useContextSelector;
+  provideMany: typeof provideMany;
 };
+
+export default _default;

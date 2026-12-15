@@ -147,12 +147,12 @@ export declare function usePlugin<T extends Record<string, unknown>>(
 ): Store<T>;
 
 /** Store with history plugin */
-export interface HistoryStore<T extends Record<string, unknown>> extends Store<T> {
+export type HistoryStore<T extends Record<string, unknown>> = Store<T> & {
   $undo(): void;
   $redo(): void;
   $canUndo(): boolean;
   $canRedo(): boolean;
-}
+};
 
 /**
  * Logger plugin - logs state changes to console

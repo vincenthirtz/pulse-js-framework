@@ -137,9 +137,9 @@ export declare function when(
   elseTemplate?: ConditionTemplate
 ): DocumentFragment;
 
-/** Match cases object */
+/** Match cases object: a template per value, `default` when no case matches */
 export interface MatchCases<T extends string | number | symbol = string> {
-  [key: string]: ConditionTemplate;
+  [key: string]: ConditionTemplate | undefined;
   default?: ConditionTemplate;
 }
 
