@@ -285,7 +285,7 @@ Detailed API documentation is in `.claude/context/`. These are **never loaded au
 |------|--------|-------------|
 | `api-core.md` | pulse, effect, computed, batch, watch, createState, memo, fromPromise, interop (Observable, stores, async iterables, events, TC39 signals), el, mount, bind, list, when, match, show, model | Working on reactivity or DOM |
 | `api-router-store.md` | createRouter, lazy, preload, middleware, createStore, createActions, Context API | Working on routing, state management, or context |
-| `api-forms-async.md` | useForm, validators, useFileField, useFieldArray, useAsync, useResource, usePolling | Working on forms, validation, or async patterns |
+| `api-forms-async.md` | useForm, validators, useFileField, useFieldArray, useAsync, useResource, usePolling, createResource, Suspense, transitions | Working on forms, validation, or async patterns |
 | `api-realtime.md` | createHttp, HttpError, createWebSocket, createGraphQLClient, useQuery, useMutation | Working on HTTP, WebSocket, or GraphQL |
 | `api-ssr-server.md` | renderToString, hydrate, streaming SSR, Server Components, Server Actions, PSC wire format, security | Working on SSR, server components, or server actions |
 | `api-a11y-devtools.md` | announce, trapFocus, ARIA widgets, validateA11y, enableDevTools, time-travel, a11y audit | Working on accessibility or devtools |
@@ -373,6 +373,7 @@ import { announce, trapFocus, validateA11y } from 'pulse-js-framework/runtime/a1
 import { renderToString, hydrate } from 'pulse-js-framework/runtime/ssr';
 import { enableDevTools, trackedPulse } from 'pulse-js-framework/runtime/devtools';
 import { toObservable, fromEvent, toStore, fromSignal } from 'pulse-js-framework/runtime/interop';
+import { createResource, Suspense, startTransition } from 'pulse-js-framework/runtime/suspense';
 import { compile } from 'pulse-js-framework/compiler';
 
 // Lite build (~5KB)

@@ -26,6 +26,7 @@ const testGroups = {
   reactivity: [
     'test:pulse',
     'test:interop',
+    'test:suspense',
   ],
   dom: [
     'test:dom',

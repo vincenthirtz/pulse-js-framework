@@ -251,3 +251,37 @@ async function searchLowLevel(query) {
 }
 ```
 
+### Suspense (runtime/suspense.js)
+
+Async UI: resources, Suspense boundaries, transitions. SSR-aware: `renderToString()` waits for resources created during render and outputs the resolved content.
+
+```javascript
+import { createResource, Suspense, startTransition, createTransition } from 'pulse-js-framework/runtime/suspense';
+
+// createResource(fetcher, options?) or createResource(source, fetcher, options?)
+// source: pulse, function or value; null/undefined/false = not ready (no fetch)
+const user = createResource(userId, (id, { signal, refetching, value }) =>
+  fetch(`/api/users/${id}`, { signal }).then(r => r.json()),
+  { key: 'user' }               // SSR key (with a source: 'user:<JSON of source>')
+);
+user.value.get(); user.read();  // tracked value
+user.state.get();               // 'unresolved' | 'pending' | 'ready' | 'refreshing' | 'errored'
+user.loading.get(); user.error.get();
+await user.refetch();           // reload with the last source value
+user.mutate(u => ({ ...u, name: 'Ada' }));  // optimistic, cancels the pending load
+// Source change aborts the previous request (signal) and ignores stale responses.
+// Options: initialValue, fetchInitial: false (keep hydrated data), key, name.
+// Disposed with the effect/component that created it.
+
+// Suspense: content rendered once; fallback while ITS resources load (all of them)
+Suspense({
+  fallback: () => el('.spinner'),
+  error: (err, retry) => el('button', `Retry (${err.message})`, { onclick: retry })
+}, () => UserCard(user));
+// Resources attach to the boundary active when they are CREATED (synchronously in content()).
+
+// Transitions: revealed boundaries keep their content while loads triggered inside load
+await startTransition(() => page.set(2));      // resolves when those loads settle
+const tab = createTransition();                // own isPending
+tab.start(() => tab.set('settings')); tab.isPending.get();
+```

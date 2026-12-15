@@ -14,6 +14,9 @@ import { el, mount, on, text, bind, model, list, when, show, match, configureA11
 // Interop (Observable/RxJS, Svelte stores, async iterables, events, TC39 signals)
 import { toObservable, fromObservable, toStore, fromStore, toAsyncIterable, fromAsyncIterable, fromEvent, toSignal, fromSignal } from 'pulse-js-framework/runtime/interop';
 
+// Suspense (resources, boundaries, transitions)
+import { createResource, Suspense, startTransition, createTransition, isTransitionPending } from 'pulse-js-framework/runtime/suspense';
+
 // Router
 import { createRouter, lazy, preload } from 'pulse-js-framework/runtime/router';
 
