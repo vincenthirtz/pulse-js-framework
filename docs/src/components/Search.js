@@ -452,6 +452,10 @@ export function initSearchKeyboard() {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       searchOpen.update(v => !v);
+    } else if (e.key === 'Escape' && searchOpen.peek()) {
+      // Close even before the input got focus (it is focused on the next frame)
+      e.preventDefault();
+      searchOpen.set(false);
     }
   });
 }
