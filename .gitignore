@@ -28,6 +28,7 @@ test/.tmp-server-utils-test
 .test-output-sc-helpers
 .test-scaffold-project
 test/fixtures/esbuild-test/
+test/fixtures/swc-test/
 benchmarks/results/
 .commit-msg-*.tmp
 .release-notes-*.tmp.md

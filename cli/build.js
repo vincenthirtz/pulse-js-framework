@@ -6,6 +6,7 @@
 
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync } from 'fs';
 import { join, extname, relative, dirname } from 'path';
+import { fileURLToPath } from 'url';
 import { compile } from '../compiler/index.js';
 import { preprocessStylesSync, isSassAvailable, getSassVersion } from '../compiler/preprocessor.js';
 import { log } from './logger.js';
@@ -302,7 +303,7 @@ ${readRuntimeFile('store.js')}
 function readRuntimeFile(filename) {
   const paths = [
     join(process.cwd(), 'node_modules', 'pulse-js-framework', 'runtime', filename),
-    join(dirname(new URL(import.meta.url).pathname), '..', 'runtime', filename)
+    join(dirname(fileURLToPath(import.meta.url)), '..', 'runtime', filename)
   ];
 
   for (const path of paths) {

@@ -4,7 +4,7 @@
  */
 
 import { readdirSync, statSync, existsSync } from 'fs';
-import { join, resolve, dirname, extname } from 'path';
+import { join, resolve, dirname, extname, relative, isAbsolute, sep } from 'path';
 
 /**
  * Find .pulse files matching the given patterns
@@ -318,9 +318,11 @@ export function formatBytes(bytes) {
  * @returns {string} Relative path
  */
 export function relativePath(absolutePath) {
-  const cwd = process.cwd();
-  if (absolutePath.startsWith(cwd)) {
-    return absolutePath.slice(cwd.length + 1);
+  const rel = relative(process.cwd(), absolutePath);
+  // Outside cwd (or on another drive): keep the path as given
+  if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
+    return absolutePath;
   }
-  return absolutePath;
+  // Same output on every OS (reports, JSON): forward slashes
+  return rel.split(sep).join('/');
 }

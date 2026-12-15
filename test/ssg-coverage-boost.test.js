@@ -18,7 +18,7 @@
 import { test, describe, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert';
 import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from 'fs';
-import { join, dirname, resolve, sep } from 'path';
+import { join, dirname, resolve, sep, isAbsolute } from 'path';
 import { fileURLToPath } from 'url';
 import { randomBytes } from 'crypto';
 
@@ -951,7 +951,7 @@ describe('SSG Edge Cases', () => {
 
       assert.strictEqual(result.successCount, 1);
       for (const filePath of result.generatedFiles) {
-        assert.ok(filePath.startsWith('/'), 'Generated file paths should be absolute');
+        assert.ok(isAbsolute(filePath), `Generated file path should be absolute: ${filePath}`);
       }
     } finally {
       cleanupTestDir(dir);

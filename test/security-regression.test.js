@@ -27,6 +27,7 @@ import {
 import { CSRFTokenStore } from '../runtime/server-components/security-csrf.js';
 import { RateLimiter } from '../runtime/server-components/security-ratelimit.js';
 import { sanitizeImportPath } from '../runtime/server-components/utils/path-sanitizer.js';
+import { resolve as resolvePath, sep as pathSep } from 'node:path';
 
 // ============================================================================
 // CRITICAL-001: ReDoS Protection
@@ -405,13 +406,17 @@ describe('HIGH-005: Path traversal vulnerability', () => {
 
   test('Path traversal: normalized paths stay within project', () => {
     const basePath = '/project/src';
+    // Results are native absolute paths (e.g. C:\project\src\... on Windows)
+    const baseDir = resolvePath(basePath) + pathSep;
 
     // These normalize to safe paths
     const result1 = sanitizeImportPath('./components/../utils/helper.js', basePath);
-    assert.ok(result1.startsWith(basePath), 'Path should stay within project');
+    assert.ok(result1.startsWith(baseDir), 'Path should stay within project');
+    assert.strictEqual(result1, resolvePath(basePath, 'utils', 'helper.js'));
 
     const result2 = sanitizeImportPath('components/./Button.js', basePath);
-    assert.ok(result2.startsWith(basePath), 'Path should stay within project');
+    assert.ok(result2.startsWith(baseDir), 'Path should stay within project');
+    assert.strictEqual(result2, resolvePath(basePath, 'components', 'Button.js'));
   });
 });
 

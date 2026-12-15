@@ -252,7 +252,9 @@ class HeartbeatManager {
   #sendFn;
   #options;
   #heartbeatTimer = null;
-  #pongTimer = null;
+  // Pending pong timeouts: one per unanswered ping. They overlap when
+  // heartbeatTimeout > heartbeatInterval, so all must be tracked to be cleared.
+  #pongTimers = new Set();
   #missedPongs = 0;
   #onTimeout;
 
@@ -272,11 +274,15 @@ class HeartbeatManager {
       clearInterval(this.#heartbeatTimer);
       this.#heartbeatTimer = null;
     }
-    if (this.#pongTimer) {
-      clearTimeout(this.#pongTimer);
-      this.#pongTimer = null;
-    }
+    this.#clearPongTimers();
     this.#missedPongs = 0;
+  }
+
+  #clearPongTimers() {
+    for (const timer of this.#pongTimers) {
+      clearTimeout(timer);
+    }
+    this.#pongTimers.clear();
   }
 
   #sendPing() {
@@ -284,22 +290,21 @@ class HeartbeatManager {
       const msg = this.#options.heartbeatMessage;
       this.#sendFn(typeof msg === 'string' ? msg : JSON.stringify(msg));
 
-      this.#pongTimer = setTimeout(() => {
+      const timer = setTimeout(() => {
+        this.#pongTimers.delete(timer);
         this.#missedPongs++;
         if (this.#missedPongs >= 2) {
           this.#onTimeout();
         }
       }, this.#options.heartbeatTimeout);
+      this.#pongTimers.add(timer);
     } catch {
       // Connection may be closed
     }
   }
 
   handlePong() {
-    if (this.#pongTimer) {
-      clearTimeout(this.#pongTimer);
-      this.#pongTimer = null;
-    }
+    this.#clearPongTimers();
     this.#missedPongs = 0;
   }
 }

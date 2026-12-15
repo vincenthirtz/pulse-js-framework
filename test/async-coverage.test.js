@@ -79,24 +79,26 @@ describe('createVersionedAsync Coverage Tests', () => {
     controller.cleanup();
   });
 
-  test('setInterval auto-clears when stale', async () => {
+  test('setInterval auto-clears when stale', (t) => {
+    // Simulated clock: a 15ms interval is at the timer resolution of some
+    // platforms (~15.6ms on Windows), so real timers made this flaky
+    t.mock.timers.enable({ apis: ['setInterval'] });
     const controller = createVersionedAsync();
     const ctx = controller.begin();
     let count = 0;
 
     ctx.setInterval(() => { count++; }, 15);
 
-    await wait(40);
-    const countBefore = count;
-    assert.ok(countBefore >= 2, 'Should execute multiple times');
+    t.mock.timers.tick(15);
+    t.mock.timers.tick(15);
+    assert.strictEqual(count, 2, 'Should execute on each interval');
 
     // Make stale
     controller.abort();
 
-    await wait(50);
-
-    // Count should not increase significantly after abort
-    assert.ok(count <= countBefore + 1, 'Should stop after abort');
+    t.mock.timers.tick(15);
+    t.mock.timers.tick(15);
+    assert.strictEqual(count, 2, 'Should stop after abort');
   });
 });
 

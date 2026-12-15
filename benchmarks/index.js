@@ -17,7 +17,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { pathToFileURL } from 'url';
+import { pathToFileURL, fileURLToPath } from 'url';
 import { formatResults } from './utils.js';
 import { resetContext } from '../runtime/pulse.js';
 import { setLogLevel, LogLevel } from '../runtime/logger.js';
@@ -32,11 +32,11 @@ const shouldCompare = args.includes('--compare');
 const filterIdx = args.indexOf('--filter');
 const filterTerm = filterIdx !== -1 ? args[filterIdx + 1]?.toLowerCase() : null;
 
-const BASELINE_PATH = path.join(path.dirname(new URL(import.meta.url).pathname), 'results', 'baseline.json');
+const BASELINE_PATH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'results', 'baseline.json');
 const REGRESSION_THRESHOLD = 0.10; // 10% slower = regression warning
 
 async function discoverSuites() {
-  const benchDir = path.dirname(new URL(import.meta.url).pathname);
+  const benchDir = path.dirname(fileURLToPath(import.meta.url));
   const files = fs.readdirSync(benchDir)
     .filter(f => f.endsWith('.bench.js'))
     .sort();
