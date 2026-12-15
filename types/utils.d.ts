@@ -332,9 +332,18 @@ declare const utils: {
   escapeAttribute: typeof escapeAttribute;
   safeSetAttribute: typeof safeSetAttribute;
   sanitizeUrl: typeof sanitizeUrl;
+  isValidCSSProperty: typeof isValidCSSProperty;
+  sanitizeCSSValue: typeof sanitizeCSSValue;
+  safeSetStyle: typeof safeSetStyle;
   deepClone: typeof deepClone;
   debounce: typeof debounce;
   throttle: typeof throttle;
+  isBrowser: typeof isBrowser;
+  onWindowEvent: typeof onWindowEvent;
+  onWindowFocus: typeof onWindowFocus;
+  onWindowOnline: typeof onWindowOnline;
+  onWindowOffline: typeof onWindowOffline;
+  onNetworkChange: typeof onNetworkChange;
 };
 
 export default utils;

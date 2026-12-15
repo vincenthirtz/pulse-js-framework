@@ -11,6 +11,17 @@ import { createStore } from '../runtime/store.js';
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
+/**
+ * Hide a global for the duration of a test (Node >= 25 exposes Web Storage
+ * globals such as sessionStorage, so "not available" must be simulated).
+ */
+function withoutGlobal(t, name) {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+  if (!descriptor) return;
+  delete globalThis[name];
+  t.after(() => Object.defineProperty(globalThis, name, descriptor));
+}
+
 import {
   createMemoryAdapter,
   createLocalStorageAdapter,
@@ -153,18 +164,20 @@ describe('createPersistenceAdapter', () => {
     );
   });
 
-  test('localStorage falls back to memory when not available', () => {
-    // localStorage is not available in Node.js test environment
+  test('localStorage falls back to memory when not available', (t) => {
+    withoutGlobal(t, 'localStorage');
     const adapter = createPersistenceAdapter('localStorage');
     assert.strictEqual(adapter.name, 'Memory');
   });
 
-  test('sessionStorage falls back to memory when not available', () => {
+  test('sessionStorage falls back to memory when not available', (t) => {
+    withoutGlobal(t, 'sessionStorage');
     const adapter = createPersistenceAdapter('sessionStorage');
     assert.strictEqual(adapter.name, 'Memory');
   });
 
-  test('indexedDB falls back to memory when not available', () => {
+  test('indexedDB falls back to memory when not available', (t) => {
+    withoutGlobal(t, 'indexedDB');
     const adapter = createPersistenceAdapter('indexedDB');
     assert.strictEqual(adapter.name, 'Memory');
   });

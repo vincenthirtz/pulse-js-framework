@@ -485,71 +485,93 @@ describe('createCSRFMiddleware', () => {
 // ============================================================================
 
 describe('Performance', () => {
+  // Async loops are checked against the CPU time this process spends, not
+  // wall-clock time: when other processes compete for the CPU (the full suite
+  // runs test files in parallel, CI runners are shared), elapsed time grows
+  // while the process waits for its turn, CPU time does not. Batches are
+  // warmed up first (key import, JIT) and the best one is kept to filter out
+  // GC pauses; a real regression slows every batch down and still fails.
+  // Batches are long (1000 calls) because CPU time only advances in ~15.6ms
+  // steps on Windows: shorter batches would measure 0.
+  function cpuMs() {
+    const { user, system } = process.cpuUsage();
+    return (user + system) / 1000;
+  }
+
+  async function bestAverage(fn, { batches = 3, iterations = 1000, warmup = 50 } = {}) {
+    for (let i = 0; i < warmup; i++) await fn(i);
+    let best = Infinity;
+    for (let b = 0; b < batches; b++) {
+      const start = cpuMs();
+      for (let i = 0; i < iterations; i++) await fn(i);
+      best = Math.min(best, (cpuMs() - start) / iterations);
+    }
+    return best;
+  }
+
   test('token generation is fast (<1ms)', async () => {
     const store = new CSRFTokenStore({ secret: 'perf-test-secret' });
 
-    const start = performance.now();
+    try {
+      const avgTime = await bestAverage(() => store.generate());
 
-    for (let i = 0; i < 100; i++) {
-      await store.generate();
+      console.log(`  Token generation avg (CPU): ${avgTime.toFixed(4)}ms`);
+      assert.ok(avgTime < 1.0, `Token generation too slow: ${avgTime}ms`);
+    } finally {
+      store.dispose();
     }
-
-    const end = performance.now();
-    const avgTime = (end - start) / 100;
-
-    console.log(`  Token generation avg: ${avgTime.toFixed(3)}ms`);
-    assert.ok(avgTime < 1.0, `Token generation too slow: ${avgTime}ms`);
-
-    store.dispose();
   });
 
-  test('token validation is fast (<0.3ms)', async () => {
+  test('token validation is fast (<0.5ms)', async () => {
     const store = new CSRFTokenStore({ secret: 'perf-test-secret' });
-    const tokens = [];
 
-    for (let i = 0; i < 100; i++) {
-      tokens.push(await store.generate());
+    try {
+      const tokens = [];
+      for (let i = 0; i < 100; i++) {
+        tokens.push(await store.generate());
+      }
+
+      const avgTime = await bestAverage((i) => store.validate(tokens[i % tokens.length]));
+
+      console.log(`  Token validation avg (CPU): ${avgTime.toFixed(4)}ms`);
+      assert.ok(avgTime < 0.5, `Token validation too slow: ${avgTime}ms`);
+    } finally {
+      store.dispose();
     }
-
-    const start = performance.now();
-
-    for (const token of tokens) {
-      await store.validate(token);
-    }
-
-    const end = performance.now();
-    const avgTime = (end - start) / 100;
-
-    console.log(`  Token validation avg: ${avgTime.toFixed(3)}ms`);
-    assert.ok(avgTime < 0.5, `Token validation too slow: ${avgTime}ms`);
-
-    store.dispose();
   });
 
-  test('cleanup is fast (<5ms for 1000 tokens)', async () => {
+  test('cleanup is fast (<10ms for 1000 tokens)', async (t) => {
+    // Simulated clock: expire tokens instantly instead of sleeping, so the
+    // measurement can be repeated. cleanup() is synchronous and far shorter
+    // than the CPU-time resolution, so it is timed with performance.now(): the
+    // best of several short windows is rarely disturbed by other processes.
+    t.mock.timers.enable({ apis: ['Date'] });
     const store = new CSRFTokenStore({
       secret: 'perf-test-secret',
       expiresIn: 50
     });
 
-    // Generate 1000 tokens
-    for (let i = 0; i < 1000; i++) {
-      await store.generate({ expiresIn: 50 });
+    try {
+      let best = Infinity;
+      for (let batch = 0; batch < 5; batch++) {
+        for (let i = 0; i < 1000; i++) {
+          await store.generate({ expiresIn: 50 });
+        }
+        t.mock.timers.tick(100);
+
+        const start = performance.now();
+        store.cleanup();
+        best = Math.min(best, performance.now() - start);
+
+        // Every expired token must have been removed
+        assert.strictEqual(store.size(), 0, 'Cleanup should remove all expired tokens');
+      }
+
+      console.log(`  Cleanup 1000 tokens: ${best.toFixed(3)}ms`);
+      assert.ok(best < 10, `Cleanup too slow: ${best}ms`);
+    } finally {
+      store.dispose();
     }
-
-    // Wait for expiration
-    await sleep(100);
-
-    const start = performance.now();
-    store.cleanup();
-    const end = performance.now();
-
-    const duration = end - start;
-
-    console.log(`  Cleanup 1000 tokens: ${duration.toFixed(3)}ms`);
-    assert.ok(duration < 10, `Cleanup too slow: ${duration}ms`);
-
-    store.dispose();
   });
 });
 
@@ -619,8 +641,15 @@ describe('Security', () => {
     const shortSig = `${parts[0]}.${parts[1]}.abc`;
     const longSig = `${parts[0]}.${parts[1]}.` + 'f'.repeat(parts[2].length);
 
+    // Warm up both paths first: the first calls pay for JIT compilation, which
+    // would otherwise be attributed to whichever input is measured first
+    for (let i = 0; i < 20; i++) {
+      await store.validate(shortSig);
+      await store.validate(longSig);
+    }
+
     // Run multiple iterations and take median to reduce noise from CI runner variability
-    const iterations = 20;
+    const iterations = 50;
     const times1 = [];
     const times2 = [];
 

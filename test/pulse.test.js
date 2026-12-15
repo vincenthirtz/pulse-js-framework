@@ -195,7 +195,7 @@ describe('Effect Tests', () => {
     assert.strictEqual(cleanupCount, 0, 'Cleanup should not run initially');
 
     p.set(2);
-    // Note: The effect in pulse.js doesn't use returned cleanup, it uses onCleanup
+    assert.strictEqual(cleanupCount, 1, 'Returned cleanup should run before re-run');
   });
 
   test('effect returns dispose function', () => {
@@ -1917,5 +1917,230 @@ describe('Subscribe/Batch Integration', () => {
     assert.strictEqual(received[0], 4);
 
     unsub();
+  });
+});
+
+// =============================================================================
+// Propagation correctness (glitch-free updates, disposal, cleanups)
+// =============================================================================
+
+describe('Propagation correctness', () => {
+  beforeEach(() => resetContext());
+
+  test('returned cleanup runs before each re-run and on dispose', () => {
+    const p = pulse(0);
+    const log = [];
+    const dispose = effect(() => {
+      const v = p.get();
+      log.push(`run ${v}`);
+      return () => log.push(`cleanup ${v}`);
+    });
+
+    p.set(1);
+    dispose();
+
+    assert.deepStrictEqual(log, ['run 0', 'cleanup 0', 'run 1', 'cleanup 1']);
+  });
+
+  test('effect reading a pulse and a computed of it runs once per change, without glitch', () => {
+    const a = pulse(1);
+    const doubled = computed(() => a.get() * 2);
+    const seen = [];
+
+    effect(() => seen.push(`${a.get()}/${doubled.get()}`));
+    a.set(2);
+    a.set(3);
+
+    assert.deepStrictEqual(seen, ['1/2', '2/4', '3/6']);
+  });
+
+  test('chained computeds settle before effects run', () => {
+    const a = pulse(1);
+    const b = computed(() => a.get() + 1);
+    const c = computed(() => b.get() * 10);
+    const seen = [];
+
+    effect(() => seen.push(`${a.get()}/${c.get()}`));
+    a.set(2);
+    a.set(3);
+    a.set(4);
+
+    assert.deepStrictEqual(seen, ['1/20', '2/30', '3/40', '4/50']);
+  });
+
+  test('diamond dependency recomputes the join once per change', () => {
+    const a = pulse(1);
+    const left = computed(() => a.get() + 1);
+    const right = computed(() => a.get() * 2);
+    let joinRuns = 0;
+    const join = computed(() => {
+      joinRuns++;
+      return left.get() + right.get();
+    });
+    const seen = [];
+    effect(() => seen.push(join.get()));
+
+    joinRuns = 0;
+    a.set(5);
+
+    assert.deepStrictEqual(seen, [4, 16]);
+    assert.ok(joinRuns <= 2, `join recomputed ${joinRuns} times`);
+  });
+
+  test('computed read inside batch reflects writes made earlier in the batch', () => {
+    const a = pulse(1);
+    const b = computed(() => a.get() + 1);
+    const c = computed(() => b.get() * 2);
+    let inside;
+    let peeked;
+
+    batch(() => {
+      a.set(5);
+      inside = c.get();
+      peeked = b.peek();
+    });
+
+    assert.strictEqual(inside, 12);
+    assert.strictEqual(peeked, 6);
+  });
+
+  test('lazy computed read inside batch reflects earlier writes', () => {
+    const a = pulse(1);
+    const lazyDouble = computed(() => a.get() * 2, { lazy: true });
+    assert.strictEqual(lazyDouble.get(), 2);
+
+    let inside;
+    batch(() => {
+      a.set(7);
+      inside = lazyDouble.get();
+    });
+
+    assert.strictEqual(inside, 14);
+  });
+
+  test('lazy computed does not accumulate subscribers on its sources', () => {
+    const a = pulse(0);
+    const lazy = computed(() => a.get(), { lazy: true });
+
+    for (let i = 1; i <= 20; i++) {
+      a.set(i);
+      lazy.get();
+    }
+
+    // Inside a batch, every subscriber of `a` gets queued: only the lazy
+    // computed's invalidation subscriber should be there, not one leaked
+    // tracker per recompute.
+    let queued;
+    batch(() => {
+      a.set(100);
+      queued = context.pendingEffects.size + (context.pendingComputeds?.size ?? 0);
+    });
+
+    assert.strictEqual(queued, 1);
+    assert.strictEqual(lazy.get(), 100);
+  });
+
+  test('effect disposed while queued in a batch never runs again', () => {
+    const a = pulse(0);
+    let runs = 0;
+    const dispose = effect(() => {
+      a.get();
+      runs++;
+    });
+
+    batch(() => {
+      a.set(1);
+      dispose();
+    });
+    a.set(2);
+
+    assert.strictEqual(runs, 1);
+  });
+
+  test('effect disposed by an earlier effect of the same flush does not run', () => {
+    const show = pulse(true);
+    const unmount = pulse(false);
+    let childRuns = 0;
+
+    const disposeChild = effect(() => {
+      show.get();
+      childRuns++;
+    });
+    effect(() => {
+      if (unmount.get()) disposeChild();
+    });
+
+    // Both effects are queued; the parent (queued first) disposes the child
+    // before the child's turn comes, as when a list item is removed.
+    batch(() => {
+      unmount.set(true);
+      show.set(false);
+    });
+    show.set(true);
+
+    assert.strictEqual(childRuns, 1);
+  });
+
+  test('unsubscribed listener is not called by a pending notification', () => {
+    const a = pulse(0);
+    const calls = [];
+    const unsub = a.subscribe(v => calls.push(v));
+
+    batch(() => {
+      a.set(1);
+      unsub();
+    });
+
+    assert.deepStrictEqual(calls, []);
+  });
+
+  test('effect disposing itself releases what its run acquired', () => {
+    const a = pulse(0);
+    const b = pulse(0);
+    let runs = 0;
+    let cleaned = 0;
+    let stop = null;
+
+    stop = effect(() => {
+      runs++;
+      if (a.get() > 0 && stop) stop();
+      b.get();
+      return () => cleaned++;
+    });
+
+    a.set(1);
+    assert.strictEqual(cleaned, 2);
+    b.set(1);
+    a.set(2);
+    assert.strictEqual(runs, 2);
+  });
+
+  test('watch callback reads are not tracked', () => {
+    const source = pulse(0);
+    const other = pulse('x');
+    let calls = 0;
+
+    watch(source, () => {
+      calls++;
+      other.get();
+    });
+    other.set('y');
+    assert.strictEqual(calls, 1);
+
+    source.set(1);
+    assert.strictEqual(calls, 2);
+  });
+
+  test('effect loop is detected and stopped', (t) => {
+    const errors = t.mock.method(console, 'error', () => {});
+    const n = pulse(0);
+
+    effect(() => {
+      n.set(n.get() + 1);
+    }, { id: 'runaway' });
+
+    assert.ok(n.peek() <= 102, `loop ran ${n.peek()} times`);
+    assert.ok(errors.mock.calls.length >= 1);
+    assert.match(String(errors.mock.calls[0].arguments[0]), /runaway/);
   });
 });

@@ -3,7 +3,7 @@
  * @module pulse-js-framework/runtime/async
  */
 
-import { Pulse } from './pulse';
+import { Pulse } from './pulse.js';
 
 // ============================================================================
 // Versioned Async - Race Condition Handling

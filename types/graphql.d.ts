@@ -3,7 +3,7 @@
  * @module pulse-js-framework/runtime/graphql
  */
 
-import { Pulse } from './pulse';
+import { Pulse } from './pulse.js';
 
 // ============================================================================
 // Error Types
@@ -152,7 +152,7 @@ export interface GraphQLClient {
   /** Execute a GraphQL mutation */
   mutate<T = unknown>(mutation: string, variables?: Record<string, unknown>, options?: GraphQLRequestOptions): Promise<T>;
   /** Subscribe to a GraphQL subscription */
-  subscribe(subscription: string, variables?: Record<string, unknown>, handlers: SubscriptionHandlers): () => void;
+  subscribe(subscription: string, variables: Record<string, unknown> | undefined, handlers: SubscriptionHandlers): () => void;
   /** Invalidate a cache entry */
   invalidate(cacheKey: string): void;
   /** Invalidate all cache entries */

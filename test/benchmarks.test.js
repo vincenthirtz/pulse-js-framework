@@ -181,8 +181,9 @@ describe('formatResults()', () => {
 import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
+import { fileURLToPath } from 'url';
 
-const benchDir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', 'benchmarks');
+const benchDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'benchmarks');
 const projectRoot = path.resolve(benchDir, '..');
 
 describe('Benchmark Runner', () => {

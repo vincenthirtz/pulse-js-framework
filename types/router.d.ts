@@ -3,7 +3,7 @@
  * @module pulse-js-framework/runtime/router
  */
 
-import { Pulse } from './pulse';
+import { Pulse } from './pulse.js';
 
 /** Route parameters object */
 export type RouteParams = Record<string, string>;

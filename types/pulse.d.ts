@@ -65,24 +65,37 @@ export declare function pulse<T>(value: T, options?: PulseOptions<T>): Pulse<T>;
  */
 export declare function computed<T>(fn: () => T, options?: ComputedOptions): Pulse<T>;
 
+/** Options for effect() */
+export interface EffectOptions {
+  /** Custom effect identifier for debugging */
+  id?: string;
+  /** Error handler for this effect */
+  onError?: (error: EffectError) => void;
+}
+
 /**
- * Create a side effect that runs when dependencies change
- * @returns Cleanup function
+ * Create a side effect that runs when dependencies change.
+ * A function returned by `fn` is a cleanup, run before the next run and on dispose.
+ * @returns Dispose function
  */
-export declare function effect(fn: () => void | (() => void)): () => void;
+export declare function effect(fn: () => void | (() => void), options?: EffectOptions): () => void;
 
 /**
  * Batch multiple updates into a single effect run
+ * @returns The return value of fn
  */
-export declare function batch(fn: () => void): void;
+export declare function batch<T>(fn: () => T): T;
 
 /**
- * Watch specific pulses and run callback on change
+ * Watch specific pulses and run callback on change.
+ * Values are passed as arrays, even for a single source:
+ * `watch(count, ([next], [prev]) => ...)`.
+ * The callback runs once immediately; pulses it reads are not tracked.
  * @returns Cleanup function
  */
 export declare function watch<T>(
   source: Pulse<T>,
-  callback: (newValue: T, oldValue: T) => void
+  callback: (newValues: [T], oldValues: [T]) => void
 ): () => void;
 export declare function watch<T extends readonly Pulse<unknown>[]>(
   sources: T,
@@ -225,16 +238,19 @@ export declare function withContext<T>(ctx: ReactiveContextClass, fn: () => T): 
  * Effect error with context information
  */
 export declare class EffectError extends Error {
-  readonly effectId: string;
-  readonly phase: string;
-  readonly cause: Error;
+  readonly effectId: string | null;
+  readonly phase: 'cleanup' | 'execution' | 'unknown';
+  readonly dependencyCount: number;
+  readonly cause: Error | null;
 }
 
 /**
- * Register a global error handler for effect errors
- * @returns Cleanup function
+ * Register a global error handler for effect errors (null to clear)
+ * @returns The previous handler, to restore it later
  */
-export declare function onEffectError(handler: (error: EffectError) => void): () => void;
+export declare function onEffectError(
+  handler: ((error: EffectError) => void) | null
+): ((error: EffectError) => void) | null;
 
 /**
  * Create a reactive prop from component props object

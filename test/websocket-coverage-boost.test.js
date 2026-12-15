@@ -95,6 +95,14 @@ class MockWebSocket {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * Advance mocked timers 1ms at a time. A single large tick() schedules timers
+ * created inside callbacks from the end of the tick, not from when they ran.
+ */
+const advance = (t, ms) => {
+  for (let i = 0; i < ms; i++) t.mock.timers.tick(1);
+};
+
 // ============================================================================
 // Setup/Teardown
 // ============================================================================
@@ -444,7 +452,11 @@ describe('MessageQueue - Overflow and Edge Cases', () => {
 // ============================================================================
 
 describe('Heartbeat - Timeout and Error Paths', () => {
-  test('heartbeat timeout triggers reconnection', async () => {
+  test('heartbeat timeout triggers reconnection', (t) => {
+    // Simulated clock: real timers are too coarse on some platforms (~15ms on
+    // Windows) for a deadline only a few ms away from the timeout
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+
     const ws = createWebSocket('wss://example.com', {
       autoConnect: true,
       reconnect: true,
@@ -453,18 +465,78 @@ describe('Heartbeat - Timeout and Error Paths', () => {
       heartbeatTimeout: 100,
       maxRetries: 1
     });
+    t.after(() => ws.dispose());
 
-    await wait(10);
     MockWebSocket.lastInstance.simulateOpen();
-    await wait(10);
 
-    // Don't respond to heartbeat - let it timeout
-    await wait(200);
+    // Pings at 50ms and 100ms go unanswered: the 2nd missed pong (at 200ms)
+    // is a heartbeat timeout
+    advance(t, 199);
+    assert.strictEqual(ws.state.get(), 'open', 'No timeout before 2 missed pongs');
 
-    // Should trigger reconnection due to heartbeat timeout
-    assert.ok(ws.reconnecting.get() || ws.state.get() === 'connecting');
+    advance(t, 2);
+    assert.ok(
+      ws.reconnecting.get() || ws.state.get() === 'connecting' || ws.state.get() === 'closing',
+      `Should reconnect after heartbeat timeout (state: ${ws.state.get()})`
+    );
+  });
 
-    ws.dispose();
+  test('pong timeouts of a lost connection do not time out the next one', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+
+    const ws = createWebSocket('wss://example.com', {
+      autoConnect: true,
+      reconnect: true,
+      heartbeat: true,
+      heartbeatInterval: 50,
+      heartbeatTimeout: 250,
+      baseDelay: 10,
+      jitterFactor: 0,
+      maxRetries: 3
+    });
+    t.after(() => ws.dispose());
+    MockWebSocket.lastInstance.simulateOpen();
+
+    // Pings at 50, 100 and 150ms: three pong timeouts pending (300, 350, 400ms)
+    advance(t, 160);
+    const lost = MockWebSocket.lastInstance;
+    lost.simulateClose(1006, 'Connection lost');
+
+    // Quick reconnection, then the new connection is healthy
+    advance(t, 20);
+    const next = MockWebSocket.lastInstance;
+    assert.notStrictEqual(next, lost, 'Should have reconnected');
+    next.simulateOpen();
+
+    // Past the old timeouts, before the new connection could miss 2 pongs
+    advance(t, 240);
+    assert.strictEqual(MockWebSocket.lastInstance, next, 'Healthy connection must not be replaced');
+    assert.strictEqual(ws.state.get(), 'open');
+  });
+
+  test('a pong answers every pending ping', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+
+    const ws = createWebSocket('wss://example.com', {
+      autoConnect: true,
+      reconnect: true,
+      heartbeat: true,
+      heartbeatInterval: 50,
+      heartbeatTimeout: 100,
+      heartbeatMessage: 'ping',
+      maxRetries: 1
+    });
+    t.after(() => ws.dispose());
+    const socket = MockWebSocket.lastInstance;
+    socket.simulateOpen();
+
+    // Answer every ping, once two of them are pending
+    for (let elapsed = 0; elapsed < 600; elapsed += 110) {
+      advance(t, 110);
+      socket.simulateMessage('pong');
+    }
+
+    assert.strictEqual(ws.state.get(), 'open', 'Answered pings must not count as missed');
   });
 
   test('heartbeat stops when connection closes', async () => {

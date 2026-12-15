@@ -3,7 +3,7 @@
  * @module pulse-js-framework/runtime/sse
  */
 
-import { Pulse } from './pulse';
+import { Pulse } from './pulse.js';
 
 // ============================================================================
 // SSE Connection State

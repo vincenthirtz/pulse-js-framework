@@ -12,8 +12,10 @@ const TEMP_DIR = join(import.meta.dirname, '.tmp-mobile-test');
 
 describe('CLI Mobile', () => {
   let exitMock;
+  let origCwd;
 
   beforeEach(() => {
+    origCwd = process.cwd();
     mkdirSync(TEMP_DIR, { recursive: true });
     writeFileSync(join(TEMP_DIR, 'package.json'), JSON.stringify({
       name: 'test-app',
@@ -27,6 +29,9 @@ describe('CLI Mobile', () => {
 
   afterEach(() => {
     exitMock.mock.restore();
+    // afterEach runs before the tests' t.after() hooks: leave TEMP_DIR first,
+    // Windows cannot delete the process's current directory (EPERM)
+    process.chdir(origCwd);
     rmSync(TEMP_DIR, { recursive: true, force: true });
   });
 

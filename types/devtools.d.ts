@@ -3,7 +3,7 @@
  * @module pulse-js-framework/runtime/devtools
  */
 
-import { Pulse } from './pulse';
+import { Pulse } from './pulse.js';
 
 // =============================================================================
 // CONFIGURATION
