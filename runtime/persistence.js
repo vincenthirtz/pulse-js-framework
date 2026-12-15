@@ -393,7 +393,13 @@ export function withPersistence(store, adapter, options = {}) {
 
   // Set up auto-save effect
   const disposeEffect = effect(() => {
-    // Read all store values to track dependencies
+    // Read all store values to track dependencies ($getState() reads with
+    // peek(), so track the store's pulses explicitly)
+    if (store.$pulses) {
+      for (const p of Object.values(store.$pulses)) {
+        if (p && typeof p.get === 'function') p.get();
+      }
+    }
     _getStoreSnapshot();
     // Schedule debounced save
     _scheduleSave();

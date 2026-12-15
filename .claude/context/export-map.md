@@ -17,6 +17,9 @@ import { toObservable, fromObservable, toStore, fromStore, toAsyncIterable, from
 // Suspense (resources, boundaries, transitions)
 import { createResource, Suspense, startTransition, createTransition, isTransitionPending } from 'pulse-js-framework/runtime/suspense';
 
+// Local-first (cross-tab sync, offline queue, optimistic updates)
+import { syncTabs, createOfflineQueue, optimistic } from 'pulse-js-framework/runtime/sync';
+
 // Router
 import { createRouter, lazy, preload, viewTransitionName } from 'pulse-js-framework/runtime/router';
 

@@ -700,6 +700,34 @@ describe('withPersistence — edge cases', () => {
     persistence.dispose();
   });
 
+  test('auto-save tracks store changes made after a save', { timeout: 5000 }, async (t) => {
+    const adapter = createMemoryAdapter();
+    const writes = [];
+    let onWrite = null;
+    const setItem = adapter.setItem.bind(adapter);
+    adapter.setItem = async (key, value) => {
+      writes.push(value.count);
+      await setItem(key, value);
+      onWrite?.(value);
+    };
+    const store = createStore({ count: 0 });
+    const persistence = withPersistence(store, adapter, { debounce: 0 });
+    t.after(() => persistence.dispose());
+
+    const written = count => new Promise(resolve => {
+      onWrite = value => { if (value.count === count) resolve(); };
+    });
+
+    const first = written(1);
+    store.count.set(1);
+    await first;
+    const second = written(2);
+    store.count.set(2);
+    await second;
+    assert.strictEqual((await adapter.getItem('pulse-store')).count, 2);
+    assert.ok(writes.includes(2));
+  });
+
   test('dispose clears pending debounce timer', async () => {
     const adapter = createMemoryAdapter();
     const store = createStore({ count: 0 });

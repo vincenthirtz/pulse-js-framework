@@ -488,3 +488,35 @@ With defaults (`baseDelay=1000`, `maxDelay=30000`):
 | 5+ | ~30 s (capped) |
 
 After `maxRetries` attempts, the connection gives up and sets `error` to a `SSEError` with `sseCode: 'MAX_RETRIES'`. Call `connect()` to manually restart.
+
+### Local-first (runtime/sync.js)
+
+```javascript
+import { syncTabs, createOfflineQueue, optimistic } from 'pulse-js-framework/runtime/sync';
+
+// Cross-tab sync (BroadcastChannel, same origin): pulse or store (top-level keys)
+const handle = syncTabs(cart, { channel: 'cart', exclude: ['draft'] });
+// Per-key last-writer-wins by Lamport clock; a new tab catches up from open ones.
+// Remote values go through store.$setState validation; __proto__/constructor/prototype ignored.
+// handle.supported === false without BroadcastChannel; handle.dispose()
+
+// Durable mutation queue, replayed FIFO while online
+const queue = createOfflineQueue({
+  adapter: createIndexedDBAdapter({ dbName: 'app' }), // any persistence adapter; memory if omitted
+  handlers: { saveCart: (items, item) => http.put('/api/cart', items) },
+  maxAttempts: 5,          // then the item moves to queue.failed
+  // online: pulse/function (default navigator.onLine + online/offline events)
+  // retryDelay: n => ms (default 1s doubling, max 30s), schedule, onError(err, item)
+});
+await queue.enqueue('saveCart', items, { key: 'cart' }); // key coalesces queued items
+queue.pending.get(); queue.size.get(); queue.failed.get(); queue.flushing.get();
+await queue.flush(); await queue.retryFailed(); await queue.clear(); queue.dispose();
+// A failing item blocks the ones after it (order kept) and is retried with backoff.
+
+// Optimistic update with rollback (pulse or store)
+await optimistic(cart, s => ({ items: [...s.items, item] }),
+  state => queue.enqueue('saveCart', state.items, { key: 'cart' }),
+  { onRollback: ({ error, conflicts }) => toast('Not saved') });
+// On failure, only keys still holding the optimistic value are restored;
+// keys changed meanwhile are kept and listed in conflicts. Rejects with the error.
+```

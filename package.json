@@ -186,6 +186,10 @@
       "types": "./types/suspense.d.ts",
       "default": "./runtime/suspense.js"
     },
+    "./runtime/sync": {
+      "types": "./types/sync.d.ts",
+      "default": "./runtime/sync.js"
+    },
     "./runtime/persistence": {
       "types": "./types/persistence.d.ts",
       "default": "./runtime/persistence.js"
@@ -330,6 +334,7 @@
     "test:preprocessor-coverage-boost": "node --test test/preprocessor-coverage-boost.test.js",
     "test:interop": "node --test test/interop.test.js",
     "test:suspense": "node --test test/suspense.test.js",
+    "test:local-first": "node --test test/local-first.test.js",
     "test:pulse": "node test/pulse.test.js",
     "test:release-deep-coverage": "node --experimental-test-module-mocks --test test/release-deep-coverage.test.js",
     "test:rollup-plugin": "node test/rollup-plugin.test.js",
