@@ -273,3 +273,18 @@ export {
   defineElement,
   isValidElementName
 } from './element.js';
+
+// Islands (partial hydration, used by @island)
+export {
+  IslandStrategy,
+  IslandComponent,
+  IslandRenderFunction,
+  IslandLoader,
+  IslandEntry,
+  IslandOptions,
+  HydrateIslandsOptions,
+  IslandsHandle,
+  ISLAND_STRATEGIES,
+  island,
+  hydrateIslands
+} from './islands.js';

@@ -45,6 +45,7 @@ export const NodeType = {
   // SSR directives
   ClientDirective: 'ClientDirective',
   ServerDirective: 'ServerDirective',
+  IslandDirective: 'IslandDirective',
 
   Property: 'Property',
   ObjectLiteral: 'ObjectLiteral',

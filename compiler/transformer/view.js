@@ -984,6 +984,19 @@ export function transformComponentCall(transformer, node, indent) {
     renderArgs.push(`slots: { ${slotCode} }`);
   }
 
+  // Island: server-rendered, hydrated on the client by hydrateIslands()
+  const islandDirective = (node.directives || []).find(d => d.type === NodeType.IslandDirective);
+  if (islandDirective) {
+    if (Object.keys(slots).length > 0) {
+      throw new Error(`Island component '${componentName}' cannot receive children: island props must be serializable`);
+    }
+    transformer.usesIslands = true;
+    const propsArg = renderArgs.length > 0 ? renderArgs[0].replace(/^props: /, '') : '{}';
+    const optionParts = [`hydrate: '${islandDirective.strategy}'`];
+    if (islandDirective.media) optionParts.push(`media: ${JSON.stringify(islandDirective.media)}`);
+    return `${pad}island('${componentName}', ${componentName}, ${propsArg}, { ${optionParts.join(', ')} })`;
+  }
+
   const renderCall = `${componentName}.render({ ${renderArgs.join(', ')} })`;
   return `${pad}${renderCall}`;
 }

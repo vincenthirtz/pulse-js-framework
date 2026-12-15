@@ -75,8 +75,8 @@ The `event` object is always available in handlers.
 ### Lists
 
 ```pulse
-@each(items as item) { li "{item.name}" }
-@each(items as item, index) { li "#{index}: {item.name}" }
+@for (item of items) { li "{item.name}" }
+@each (item in items) key(item.id) { li "{item.name}" }   // optional key function
 ```
 
 ### Data Binding
@@ -147,6 +147,40 @@ defineElement('x-greeting', ({ props, slots, host, emit }) => {
 });
 // emit() dispatches bubbling, composed CustomEvents. Renders once per instance (on first connect).
 // Redefining a tag keeps the first definition. Returns undefined without customElements.
+```
+
+## Islands (@island)
+
+Partial hydration: on a server-rendered page, only the components marked as islands load JavaScript.
+
+```pulse
+view {
+  main {
+    h1 "Static title"                        // HTML only, no JS
+    Counter(start=5) @island                 // hydrates on load
+    Comments(postId=id) @island(visible)     // when scrolled into view
+    Chat @island(idle)                       // when the browser is idle
+    Menu @island("(max-width: 800px)")       // when the media query matches
+    Footer @island(none)                     // server HTML only
+  }
+}
+```
+
+Compiles to `island('Counter', Counter, { start: 5 }, { hydrate: 'load' })`. Strategies: `load` (default), `idle`, `visible`, `none`, or a media query string. Islands take props, not slot content (`INVALID_ISLAND_STRATEGY` for an unknown strategy).
+
+During SSR the island renders inside `<pulse-island data-island="Counter" data-hydrate="load" data-props='{"start":5}' style="display:contents">`; props must be JSON-serializable (functions and `name$` getters are dropped). Rendered client-side (SPA), the island is already interactive. Client entry:
+
+```javascript
+import { hydrateIslands } from 'pulse-js-framework/runtime/islands';
+
+const { hydrated, dispose } = hydrateIslands({
+  components: {
+    Counter: () => import('./components/Counter.js'),   // lazy: default or named export
+    Menu: MenuComponent                                   // or a component / ({ props }) => Node
+  },
+  rootMargin: '200px',                                    // 'visible' margin
+  onError: (err, element) => console.error(err)
+});
 ```
 
 ## Imports

@@ -30,6 +30,7 @@ const testGroups = {
     'test:local-first',
     'test:element',
     'test:static-templates',
+    'test:islands',
   ],
   dom: [
     'test:dom',

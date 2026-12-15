@@ -287,7 +287,7 @@ Detailed API documentation is in `.claude/context/`. These are **never loaded au
 | `api-router-store.md` | createRouter, lazy, preload, middleware, view transitions, createStore, createActions, Context API | Working on routing, state management, or context |
 | `api-forms-async.md` | useForm, validators, useFileField, useFieldArray, useAsync, useResource, usePolling, createResource, Suspense, transitions | Working on forms, validation, or async patterns |
 | `api-realtime.md` | createHttp, HttpError, createWebSocket, createGraphQLClient, useQuery, useMutation | Working on HTTP, WebSocket, or GraphQL |
-| `api-ssr-server.md` | renderToString, hydrate, streaming SSR, Server Components, Server Actions, PSC wire format, security | Working on SSR, server components, or server actions |
+| `api-ssr-server.md` | renderToString, hydrate, islands (hydrateIslands), streaming SSR, Server Components, Server Actions, PSC wire format, security | Working on SSR, server components, or server actions |
 | `api-a11y-devtools.md` | announce, trapFocus, ARIA widgets, validateA11y, enableDevTools, time-travel, a11y audit | Working on accessibility or devtools |
 | `api-utils.md` | escapeHtml, sanitizeUrl, Logger, LRUCache, DOMAdapter, Errors, Native, HMR, Lite build | Working on utils, security, errors, native, or HMR |
 | `api-animation-persistence-sse.md` | animate, useTransition, useSpring, stagger, configureAnimations, withPersistence, createLocalStorageAdapter, createIndexedDBAdapter, createSSE, useSSE, syncTabs, createOfflineQueue, optimistic | Working on animations, client-side persistence, or Server-Sent Events |
@@ -434,6 +434,7 @@ style {
 - Source map generation for debugging
 - Accessibility directives (`@a11y`, `@live`, `@focusTrap`, `@srOnly`)
 - `@element "x-name"` compiles the component to a Web Component (per-instance state, Shadow DOM, typed attribute props)
+- `Counter(start=5) @island(visible)` marks an island for partial hydration (`load`, `idle`, `visible`, `none` or a media query), hydrated by `hydrateIslands()`
 - Dynamic attributes (`[value={expr}]`) for reactive form bindings
 - Event handlers have access to `event` object (`@input(value = event.target.value)`)
 - **CSS preprocessor support** - SASS/SCSS, LESS, and Stylus automatically compiled if installed

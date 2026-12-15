@@ -2,6 +2,34 @@
 
 > Load this context file when working on server-side rendering, streaming SSR, server components, server actions, or SSR security.
 
+### Islands (runtime/islands.js)
+
+Partial hydration: ship server HTML and hydrate only the islands, each with its strategy.
+
+```javascript
+import { island, hydrateIslands, ISLAND_STRATEGIES } from 'pulse-js-framework/runtime/islands';
+
+// Server (or the .pulse directive `Counter(start=5) @island(visible)`)
+island('Counter', Counter, { start: 5 }, { hydrate: 'visible' });   // 'load' | 'idle' | 'visible' | 'media' | 'none'
+island('Menu', Menu, {}, { hydrate: 'media', media: '(max-width: 800px)' });
+// SSR: <pulse-island data-island data-hydrate [data-media] data-props='{"start":5}' style="display:contents">
+// Client render (SPA): data-hydrated="true", nothing to hydrate later
+
+// Browser entry
+const { islands, hydrated, hydrate, dispose } = hydrateIslands({
+  components: { Counter: () => import('./Counter.js'), Menu },   // loader, component or ({ props }) => Node
+  root: document, rootMargin: '200px',
+  onHydrate: (element, name) => {}, onError: (error, element) => {}
+});
+await hydrated;          // 'load' and 'idle' islands done
+await hydrate(element);  // force one island now
+```
+
+- `load`: at once; `idle`: `requestIdleCallback` (setTimeout fallback); `visible`: one shared `IntersectionObserver`; `media`: `matchMedia` + change listener; `none`: never. Without browser support, `visible`/`media` hydrate at once.
+- Hydration replaces the server children with a client render (no DOM reuse), sets `data-hydrated="true"` and dispatches the bubbling `pulse:island-hydrated` event (`detail.name`).
+- Props come from `data-props` JSON; `__proto__`, `constructor` and `prototype` keys are dropped, invalid JSON gives `{}`. Only own keys of `components` are used.
+- A function without parameters is a loader when it returns a promise or a module, else its result is the rendered content.
+
 ### SSR (runtime/ssr.js)
 
 Server-Side Rendering and hydration for Pulse applications.

@@ -315,15 +315,70 @@ export class PulseFormatter {
   }
 
   /**
+   * Format a directive value: bare identifier, quoted string or expression
+   */
+  formatDirectiveValue(value) {
+    if (typeof value === 'boolean' || typeof value === 'number') return String(value);
+    if (typeof value === 'string') {
+      return /^[A-Za-z_$][\w$-]*$/.test(value) ? value : `"${this.escapeString(value)}"`;
+    }
+    return this.formatExpression(value);
+  }
+
+  /**
+   * Format an inline directive (@click, @model, @a11y, @island, ...)
+   */
+  formatDirective(dir) {
+    const modifiers = (dir.modifiers || []).map(m => `.${m}`).join('');
+    const pairs = obj => Object.entries(obj || {})
+      .map(([key, value]) => `${key}=${this.formatDirectiveValue(value)}`)
+      .join(', ');
+
+    switch (dir.type) {
+      case 'EventDirective':
+        return `@${dir.event}${modifiers}(${this.formatExpression(dir.handler)})`;
+      case 'ModelDirective':
+        return `@model${modifiers}(${this.formatExpression(dir.binding)})`;
+      case 'A11yDirective':
+        return `@a11y(${pairs(dir.attrs)})`;
+      case 'LiveDirective':
+        return `@live(${dir.priority || 'polite'})`;
+      case 'FocusTrapDirective': {
+        const options = pairs(dir.options);
+        return options ? `@focusTrap(${options})` : '@focusTrap';
+      }
+      case 'SrOnlyDirective':
+        return '@srOnly';
+      case 'IslandDirective':
+        if (dir.strategy === 'media') return `@island("${this.escapeString(dir.media || '')}")`;
+        return dir.strategy && dir.strategy !== 'load' ? `@island(${dir.strategy})` : '@island';
+      case 'ClientDirective':
+        return '@client';
+      case 'ServerDirective':
+        return '@server';
+      default: {
+        const name = dir.event || dir.name || 'unknown';
+        const handler = this.formatExpression(dir.handler || dir.expression || '');
+        return `@${name}${modifiers}(${handler})`;
+      }
+    }
+  }
+
+  /**
    * Format an element node
    */
   formatElement(node) {
     let line = node.selector || node.tag || 'div';
 
+    // Component props: Counter(start=5, label=name)
+    if (node.props && node.props.length > 0) {
+      const props = node.props.map(p => `${p.name}=${this.formatExpression(p.value)}`).join(', ');
+      line += `(${props})`;
+    }
+
     // Add inline directives
     for (const dir of node.directives || []) {
-      const handler = this.formatExpression(dir.handler || dir.expression || '');
-      line += ` @${dir.event || dir.name}(${handler})`;
+      line += ` ${this.formatDirective(dir)}`;
     }
 
     // Get text content

@@ -194,6 +194,10 @@
       "types": "./types/element.d.ts",
       "default": "./runtime/element.js"
     },
+    "./runtime/islands": {
+      "types": "./types/islands.d.ts",
+      "default": "./runtime/islands.js"
+    },
     "./runtime/persistence": {
       "types": "./types/persistence.d.ts",
       "default": "./runtime/persistence.js"
@@ -341,6 +345,7 @@
     "test:local-first": "node --test test/local-first.test.js",
     "test:element": "node --test test/element.test.js",
     "test:static-templates": "node --test test/static-templates.test.js",
+    "test:islands": "node --test test/islands.test.js",
     "test:pulse": "node test/pulse.test.js",
     "test:release-deep-coverage": "node --experimental-test-module-mocks --test test/release-deep-coverage.test.js",
     "test:rollup-plugin": "node test/rollup-plugin.test.js",

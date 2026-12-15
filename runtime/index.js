@@ -78,6 +78,9 @@ export * from './sw.js';
 // Web Components (defineElement, used by @element components)
 export * from './element.js';
 
+// Islands (island, used by @island components; hydrateIslands)
+export * from './islands.js';
+
 // Default exports for namespace imports
 export { default as PulseCore } from './pulse.js';
 export { default as PulseDOM } from './dom.js';

@@ -245,6 +245,11 @@ export class Transformer {
       parts.push('// Each render() call creates an independent instance\nfunction render(options) {\n  return __setup()(options);\n}');
     }
 
+    // Islands found by the view transform
+    if (this.usesIslands) {
+      parts[importsIndex] += `\nimport { island } from '${this.options.runtime}';`;
+    }
+
     // Static subtrees found by the view transform: declared at module level
     // (shared by all instances), right after the imports
     if (this.staticTemplates.length > 0) {

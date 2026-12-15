@@ -305,6 +305,10 @@ Parser.prototype.parseDirective = function() {
   if (name === 'server') {
     return new ASTNode(NodeType.ServerDirective, {});
   }
+  // Partial hydration: Component(...) @island(visible)
+  if (name === 'island') {
+    return this.parseIslandDirective();
+  }
 
   // @model directive for two-way binding
   if (name === 'model') {
@@ -348,6 +352,10 @@ Parser.prototype.parseInlineDirective = function() {
   }
   if (name === 'server') {
     return new ASTNode(NodeType.ServerDirective, {});
+  }
+  // Partial hydration: Component(...) @island(visible)
+  if (name === 'island') {
+    return this.parseIslandDirective();
   }
 
   // @model directive for two-way binding
@@ -617,6 +625,37 @@ Parser.prototype.parseFocusTrapDirective = function() {
 
   return new ASTNode(NodeType.FocusTrapDirective, { options });
 }
+
+/** Island hydration strategies (see runtime/islands.js) */
+const ISLAND_STRATEGIES = ['load', 'idle', 'visible', 'none'];
+
+/**
+ * Parse @island directive: @island, @island(idle|visible|load|none),
+ * or @island("(min-width: 800px)") to hydrate when a media query matches
+ */
+Parser.prototype.parseIslandDirective = function() {
+  let strategy = 'load';
+  let media = null;
+  if (this.is(TokenType.LPAREN)) {
+    this.advance();
+    if (this.is(TokenType.STRING)) {
+      strategy = 'media';
+      media = this.advance().value;
+    } else {
+      const token = this.expect(TokenType.IDENT);
+      strategy = token.value;
+      if (!ISLAND_STRATEGIES.includes(strategy)) {
+        throw this.createError(
+          `Unknown island strategy '${strategy}'`,
+          token,
+          { code: 'INVALID_ISLAND_STRATEGY', suggestion: `Use one of: ${ISLAND_STRATEGIES.join(', ')}, or a media query string` }
+        );
+      }
+    }
+    this.expect(TokenType.RPAREN);
+  }
+  return new ASTNode(NodeType.IslandDirective, { strategy, media });
+};
 
 /**
  * Parse @srOnly directive - visually hidden but accessible text

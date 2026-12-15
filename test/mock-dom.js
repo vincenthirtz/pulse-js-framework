@@ -901,7 +901,7 @@ function matchesSelector(element, selector) {
   let remaining = selector.trim();
 
   // Extract tag
-  const tagMatch = remaining.match(/^([a-zA-Z][a-zA-Z0-9]*)/);
+  const tagMatch = remaining.match(/^([a-zA-Z][a-zA-Z0-9-]*)/);
   if (tagMatch) {
     parts.push({ type: 'tag', value: tagMatch[1].toUpperCase() });
     remaining = remaining.slice(tagMatch[0].length);
@@ -1018,7 +1018,7 @@ function parseHTML(html, parent) {
 
     // Opening tag
     if (html[pos] === '<' && html[pos + 1] !== '/') {
-      const tagMatch = html.slice(pos).match(/^<([a-zA-Z][a-zA-Z0-9]*)/);
+      const tagMatch = html.slice(pos).match(/^<([a-zA-Z][a-zA-Z0-9-]*)/);
       if (tagMatch) {
         const tagName = tagMatch[1];
         pos += tagMatch[0].length;

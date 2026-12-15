@@ -23,6 +23,9 @@ import { syncTabs, createOfflineQueue, optimistic } from 'pulse-js-framework/run
 // Web Components (also re-exported by 'pulse-js-framework/runtime')
 import { defineElement, isValidElementName } from 'pulse-js-framework/runtime/element';
 
+// Islands / partial hydration (island also re-exported by 'pulse-js-framework/runtime')
+import { island, hydrateIslands, ISLAND_STRATEGIES } from 'pulse-js-framework/runtime/islands';
+
 // Router
 import { createRouter, lazy, preload, viewTransitionName } from 'pulse-js-framework/runtime/router';
 

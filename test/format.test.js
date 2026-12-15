@@ -1113,4 +1113,54 @@ view {
 
   });
 
+
+  // =============================================================================
+  // Directives and component props
+  // =============================================================================
+
+  describe('Directive Formatting Tests', () => {
+    const source = `@page Home
+import Counter from './Counter.pulse'
+
+state {
+  name: ""
+}
+
+view {
+  main {
+    Counter(start=5, label=name) @island(visible)
+    Counter @island("(min-width: 800px)")
+    Counter @island
+    button.go @click.prevent(count++) @a11y(label="Close menu", expanded=true) "Go"
+    input @model.trim(name)
+    .status @live(assertive) "S"
+    .modal @focusTrap(autoFocus=true) "M"
+    span @srOnly "Skip"
+  }
+}
+`;
+
+    test('keeps component props and every directive', () => {
+      const formatted = format(source);
+      for (const line of [
+        'Counter(start=5, label=name) @island(visible)',
+        'Counter @island("(min-width: 800px)")',
+        'button.go @click.prevent(count++) @a11y(label="Close menu", expanded=true) "Go"',
+        'input @model.trim(name)',
+        '.status @live(assertive) "S"',
+        '.modal @focusTrap(autoFocus=true) "M"',
+        'span @srOnly "Skip"'
+      ]) {
+        assert.ok(formatted.includes(line), `missing: ${line}\n${formatted}`);
+      }
+      assert.ok(/\n {4}Counter @island\n/.test(formatted), formatted);
+      assert.ok(!formatted.includes('@undefined'), formatted);
+    });
+
+    test('is idempotent', () => {
+      const once = format(source);
+      assert.strictEqual(format(once), once);
+    });
+  });
+
 });
