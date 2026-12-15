@@ -1029,14 +1029,29 @@ await router.navigate('/search', {
 router.navigate('/products', { query: { category: 'books', sort: 'price' } });
 // URL: /products?category=books&sort=price
 
+// A query string and hash in the path work too; options.query is merged
+// on top (null removes a key)
+router.navigate('/products?sort=price#list', { query: { page: 2 } });
+// URL: /products?sort=price&page=2#list
+
+// The latest navigation wins: an older one still in its guards returns false.
+// Redirects (routes and guards) keep the push/replace of the navigation and
+// stop after 10 in a row (redirect loop).
+
+// start() navigates to the current URL: redirect routes, aliases and guards
+// apply to the first load too. isReady() resolves once it is done.
+router.start();
+await router.isReady();
+// Back/forward also run the guards; a blocked one puts the URL back.
+
 // Accessing route state (all reactive Pulses)
 router.path.get();    // '/users/123'
 router.params.get();  // { id: '123' }
 router.query.get();   // { q: 'test', page: '1' } - values are strings
 router.meta.get();    // { requiresAuth: true }
 
-// Check if route is active
-router.isActive('/admin');           // true if current path starts with /admin
+// Check if route is active (segment by segment: '/admin' is not active on '/admin-tools')
+router.isActive('/admin');           // true on /admin and /admin/...
 router.isActive('/admin', true);     // true only if exact match
 
 // Route context in handlers
@@ -1058,19 +1073,24 @@ async function navigateWithConfirm(path) {
 // Navigate and scroll to element
 await router.navigate('/docs#installation');  // Hash in path
 
+// Default scrolling: a new page starts at the top (or at the element its
+// hash names), back/forward and the first load restore the saved position.
 // Custom scroll behavior
 const router = createRouter({
   routes,
   scrollBehavior: (to, from, savedPosition) => {
     if (savedPosition) return savedPosition;     // Back/forward: restore position
-    if (to.path.includes('#')) {                 // Hash: scroll to element
-      return { selector: to.path.split('#')[1], behavior: 'smooth' };
+    if (to.hash) {                               // Hash: scroll to element
+      return { selector: to.hash, behavior: 'smooth' };
     }
     return { x: 0, y: 0 };                       // Default: top
   }
 });
 
-// Router outlet - renders current route
+// Router outlet - renders current route. Handlers run untracked (a signal
+// they read does not re-create the page); an async component that resolves
+// after the user left its route is dropped. Async handlers may return a
+// module ({ default }) as well as a component.
 router.outlet('#app');
 
 // Route error handling
@@ -1082,7 +1102,7 @@ const router = createRouter({
   }
 });
 
-// Preload components (prefetch on hover, etc.)
+// Preload components (prefetch on hover, etc.): loads the module, renders nothing
 const DashboardLazy = lazy(() => import('./Dashboard.js'));
 linkElement.addEventListener('mouseenter', () => preload(DashboardLazy));
 
@@ -1092,6 +1112,8 @@ const nav = el('nav', [
   router.link('/about', 'About'),
   router.link('/users', 'Users', { activeClass: 'nav-active' })
 ]);
+// Ctrl/Cmd/Shift/Alt clicks, middle clicks and target="_blank" are left to
+// the browser; the exact current page gets aria-current="page".
 ```
 
 #### View Transitions (native animated navigation)

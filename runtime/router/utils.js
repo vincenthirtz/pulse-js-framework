@@ -11,6 +11,56 @@ import { loggers } from '../logger.js';
 const log = loggers.router;
 
 /**
+ * decodeURIComponent that keeps the raw text when it is malformed
+ * (e.g. "%E0%A4%A"), instead of throwing a URIError mid-navigation.
+ * @param {string} value
+ * @returns {string}
+ */
+export function safeDecode(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * Split a location into its path, query string and hash.
+ * @param {string} location - e.g. '/search?q=x#results'
+ * @returns {{path: string, search: string, hash: string}} search keeps its '?', hash its '#'
+ */
+export function splitPath(location) {
+  let rest = String(location ?? '');
+  let hash = '';
+  let search = '';
+  const hashIndex = rest.indexOf('#');
+  if (hashIndex !== -1) {
+    hash = rest.slice(hashIndex);
+    rest = rest.slice(0, hashIndex);
+  }
+  const searchIndex = rest.indexOf('?');
+  if (searchIndex !== -1) {
+    search = rest.slice(searchIndex);
+    rest = rest.slice(0, searchIndex);
+  }
+  return { path: rest || '/', search, hash };
+}
+
+/**
+ * Whether `path` is `prefix` or below it, segment by segment:
+ * '/users' contains '/users/1' but not '/users-admin'.
+ * @param {string} path
+ * @param {string} prefix
+ * @returns {boolean}
+ */
+export function isPathWithin(path, prefix) {
+  if (path === prefix) return true;
+  if (prefix === '/' || prefix === '') return true;
+  const base = prefix.endsWith('/') ? prefix : prefix + '/';
+  return path.startsWith(base);
+}
+
+/**
  * Parse a route pattern into a regex and extract param names
  * Supports: /users/:id, /posts/:id/comments, /files/*path, * (catch-all)
  */
@@ -28,9 +78,9 @@ export function parsePattern(pattern) {
   let regexStr = pattern
     // Escape special regex chars except : and *
     .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-    // Handle wildcard params (*name)
-    .replace(/\*([a-zA-Z_][a-zA-Z0-9_]*)/g, (_, name) => {
-      paramNames.push(name);
+    // Handle wildcard params (*name, or a bare * named 'wildcard')
+    .replace(/\*([a-zA-Z_][a-zA-Z0-9_]*)?/g, (_, name) => {
+      paramNames.push(name || 'wildcard');
       return '(.*)';
     })
     // Handle named params (:name)
@@ -126,7 +176,7 @@ export function matchRoute(pattern, path) {
 
   const params = {};
   paramNames.forEach((name, i) => {
-    params[name] = decodeURIComponent(match[i + 1]);
+    params[name] = safeDecode(match[i + 1] ?? '');
   });
 
   return params;

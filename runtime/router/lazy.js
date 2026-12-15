@@ -14,6 +14,20 @@ import { Errors } from '../errors.js';
 const log = loggers.router;
 
 /**
+ * Render a loaded module: a component function, { default }, or { render }.
+ * The same rules on first load and from the cache.
+ * @param {*} module
+ * @param {Object} ctx - Route context
+ * @returns {*}
+ */
+function renderModule(module, ctx) {
+  const Component = module && module.default !== undefined ? module.default : module;
+  if (typeof Component === 'function') return Component(ctx);
+  if (Component && typeof Component.render === 'function') return Component.render(ctx);
+  return Component;
+}
+
+/**
  * Lazy load helper for route components
  * Wraps a dynamic import to provide loading states and error handling
  *
@@ -53,16 +67,29 @@ export function lazy(importFn, options = {}) {
   // Use centralized versioned async for race condition handling
   const versionController = createVersionedAsync();
 
-  return function lazyHandler(ctx) {
+  /**
+   * Start (or join) the import and cache the module once loaded.
+   * @returns {Promise<*>} The module
+   */
+  function load() {
+    if (!loadPromise) {
+      loadPromise = Promise.resolve()
+        .then(importFn)
+        .then(module => {
+          cachedComponent = module;
+          return module;
+        }, err => {
+          loadPromise = null; // Allow retry
+          throw err;
+        });
+    }
+    return loadPromise;
+  }
+
+  function lazyHandler(ctx) {
     // Return cached component if already loaded
     if (cachedComponent) {
-      return typeof cachedComponent === 'function'
-        ? cachedComponent(ctx)
-        : cachedComponent.default
-          ? cachedComponent.default(ctx)
-          : cachedComponent.render
-            ? cachedComponent.render(ctx)
-            : cachedComponent;
+      return renderModule(cachedComponent, ctx);
     }
 
     // Create container for async loading
@@ -75,9 +102,7 @@ export function lazy(importFn, options = {}) {
     container._pulseAbortLazyLoad = () => versionController.abort();
 
     // Start loading if not already
-    if (!loadPromise) {
-      loadPromise = importFn();
-    }
+    const modulePromise = load();
 
     // Delay showing loading state to avoid flash (uses versioned timer)
     if (LoadingComponent && delay > 0) {
@@ -90,11 +115,12 @@ export function lazy(importFn, options = {}) {
       container.replaceChildren(LoadingComponent());
     }
 
-    // Set timeout for loading (uses versioned timer)
+    // Set timeout for loading, cleared as soon as the load settles
+    let timeoutTimer = null;
     let timeoutPromise = null;
     if (timeout > 0) {
       timeoutPromise = new Promise((_, reject) => {
-        loadCtx.setTimeout(() => {
+        timeoutTimer = setTimeout(() => {
           reject(Errors.lazyTimeout(timeout));
         }, timeout);
       });
@@ -102,27 +128,18 @@ export function lazy(importFn, options = {}) {
 
     // Race between load and timeout
     const loadWithTimeout = timeoutPromise
-      ? Promise.race([loadPromise, timeoutPromise])
-      : loadPromise;
+      ? Promise.race([modulePromise, timeoutPromise])
+      : modulePromise;
 
     loadWithTimeout
+      .finally(() => clearTimeout(timeoutTimer))
       .then(module => {
-        // Always cache the component, even if navigation occurred
-        // This prevents re-showing loading state on future navigations
-        cachedComponent = module;
-
         // Skip DOM updates if this load attempt is stale (navigation occurred)
         if (loadCtx.isStale()) {
           return;
         }
 
-        // Get the component from module
-        const Component = module.default || module;
-        const result = typeof Component === 'function'
-          ? Component(ctx)
-          : Component.render
-            ? Component.render(ctx)
-            : Component;
+        const result = renderModule(module, ctx);
 
         // Replace loading with actual component
         loadCtx.ifCurrent(() => {
@@ -132,8 +149,6 @@ export function lazy(importFn, options = {}) {
         });
       })
       .catch(err => {
-        loadPromise = null; // Allow retry
-
         // Ignore if this load attempt is stale
         if (loadCtx.isStale()) {
           return;
@@ -150,7 +165,11 @@ export function lazy(importFn, options = {}) {
       });
 
     return container;
-  };
+  }
+
+  // Used by preload(): load without rendering anything
+  lazyHandler.load = load;
+  return lazyHandler;
 }
 
 /**
@@ -166,15 +185,10 @@ export function lazy(importFn, options = {}) {
  * link.addEventListener('mouseenter', () => preload(DashboardLazy));
  */
 export function preload(lazyHandler) {
-  // Trigger the lazy handler with a dummy context to start loading
-  // The result is discarded, but the component will be cached
-  return new Promise(resolve => {
-    const result = lazyHandler({});
-    if (result instanceof Promise) {
-      result.then(resolve);
-    } else {
-      // Already loaded
-      resolve(result);
-    }
-  });
+  // lazy() handlers load their module without rendering anything
+  if (lazyHandler && typeof lazyHandler.load === 'function') {
+    return lazyHandler.load();
+  }
+  // Other async handlers: call them and wait for what they return
+  return Promise.resolve(typeof lazyHandler === 'function' ? lazyHandler({}) : lazyHandler);
 }

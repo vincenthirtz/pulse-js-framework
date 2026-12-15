@@ -865,6 +865,9 @@ describe('Middleware Tests', () => {
       ]
     });
     router.start();
+    // The initial navigation runs the middleware too
+    await router.isReady();
+    order.length = 0;
 
     await router.navigate('/page');
 

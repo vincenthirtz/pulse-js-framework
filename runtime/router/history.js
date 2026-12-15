@@ -8,6 +8,7 @@
 
 import { LRUCache } from '../lru-cache.js';
 import { loggers } from '../logger.js';
+import { safeDecode } from './utils.js';
 
 const log = loggers.router;
 
@@ -90,6 +91,20 @@ export function createScrollManager(options = {}) {
 }
 
 /**
+ * Scroll to the element a hash names, if there is one
+ * @param {string} hash - e.g. '#section'
+ * @returns {boolean} Whether an element was found
+ */
+function scrollToHash(hash) {
+  if (typeof document === 'undefined' || !hash || hash === '#') return false;
+  const id = safeDecode(hash.slice(1));
+  const target = typeof document.getElementById === 'function' ? document.getElementById(id) : null;
+  if (!target || typeof target.scrollIntoView !== 'function') return false;
+  target.scrollIntoView();
+  return true;
+}
+
+/**
  * Handle scroll behavior after navigation
  */
 export function handleScroll(to, from, savedPosition, scrollBehavior = null) {
@@ -130,6 +145,8 @@ export function handleScroll(to, from, savedPosition, scrollBehavior = null) {
       // If position is object but no valid selector/x/y, do nothing (intentional no-scroll)
     }
     // If position is falsy (null/undefined/false), do nothing (intentional no-scroll)
+  } else if (!savedPosition && to && to.hash && scrollToHash(to.hash)) {
+    // Default for '/page#section': scroll to the element with that id
   } else if (savedPosition) {
     // Default: restore saved position
     const x = typeof savedPosition.x === 'number' && isFinite(savedPosition.x) ? savedPosition.x : 0;

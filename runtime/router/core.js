@@ -6,15 +6,69 @@
  * @module pulse-js-framework/runtime/router/core
  */
 
-import { pulse, effect, batch } from '../pulse.js';
+import { pulse, effect, batch, untrack } from '../pulse.js';
 import { el } from '../dom.js';
 import { loggers } from '../logger.js';
 import { Errors } from '../errors.js';
-import { parsePattern, normalizeRoute, matchRoute, parseQuery, buildQueryString } from './utils.js';
+import { parsePattern, normalizeRoute, matchRoute, parseQuery, buildQueryString, safeDecode, splitPath, isPathWithin } from './utils.js';
 import { createMiddlewareRunner } from './guards.js';
 import { createScrollManager, handleScroll, back, forward, go } from './history.js';
 
 const log = loggers.router;
+
+/** Most redirects one navigation may follow (redirect routes and guards) */
+const MAX_REDIRECTS = 10;
+
+/** navigate() option set by start(): keep the URL as loaded, restore scroll */
+const INITIAL_NAVIGATION = Symbol('pulse.router.initial');
+
+/**
+ * History entry a router sent the browser back to, after blocking a
+ * back/forward. Shared by every router of the page, so none of them takes
+ * the undo for a user navigation (two blocking routers would otherwise undo
+ * each other forever). One event object reaches every listener: it is
+ * remembered. Only the next popstate can be the undo.
+ */
+let pendingUndoIndex = null;
+const undoPopStateEvents = new WeakSet();
+
+/**
+ * Whether a popstate event is one of our undos, to be ignored
+ * @param {Event} event
+ * @returns {boolean}
+ */
+function isUndoPopState(event) {
+  if (event && typeof event === 'object' && undoPopStateEvents.has(event)) return true;
+  if (pendingUndoIndex === null) return false;
+  const expected = pendingUndoIndex;
+  pendingUndoIndex = null;
+  if (event?.state?.__pulseIdx === expected) {
+    undoPopStateEvents.add(event);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Render what a route handler or async component gave: a node, a component
+ * function, a module ({ default }) or an object with render().
+ * @param {*} component
+ * @param {Object} ctx - Route context
+ * @returns {*} Usually a Node
+ */
+function renderComponent(component, ctx) {
+  let value = component;
+  const isNode = typeof Node !== 'undefined' && value instanceof Node;
+  if (!isNode && value && typeof value === 'object' && 'default' in value) {
+    value = value.default;
+  }
+  if (typeof value === 'function') return value(ctx);
+  if (value && typeof value === 'object' && typeof value.render === 'function'
+    && !(typeof Node !== 'undefined' && value instanceof Node)) {
+    return value.render(ctx);
+  }
+  return value;
+}
 
 /**
  * Radix Trie for efficient route matching
@@ -93,7 +147,7 @@ class RouteTrie {
     // Try dynamic param match
     if (node.children.has(':')) {
       const paramNode = node.children.get(':');
-      const newParams = { ...params, [paramNode.paramName]: decodeURIComponent(segment) };
+      const newParams = { ...params, [paramNode.paramName]: safeDecode(segment) };
       const result = this._findRecursive(paramNode, segments, index + 1, newParams);
       if (result) return result;
     }
@@ -101,7 +155,8 @@ class RouteTrie {
     // Try wildcard match (catches all remaining segments)
     if (node.children.has('*')) {
       const wildcardNode = node.children.get('*');
-      const remaining = segments.slice(index).map(decodeURIComponent).join('/');
+      if (!wildcardNode.route) return null;
+      const remaining = segments.slice(index).map(safeDecode).join('/');
       return {
         route: wildcardNode.route,
         params: { ...params, [wildcardNode.paramName]: remaining }
@@ -122,7 +177,7 @@ export function createRouter(options = {}) {
   const {
     routes = {},
     mode = 'history', // 'history' or 'hash'
-    base = '',
+    base: rawBase = '',
     scrollBehavior = null, // Function to control scroll restoration
     middleware: initialMiddleware = [], // Middleware functions
     persistScroll = false, // Persist scroll positions to sessionStorage
@@ -131,6 +186,9 @@ export function createRouter(options = {}) {
     transition = null, // CSS transition config { enterClass, enterActiveClass, leaveClass, leaveActiveClass, duration }
     viewTransitions = false // View Transitions API: true or { types, respectReducedMotion }
   } = options;
+
+  // Base without its trailing slash: '/app/' and '/app' are the same base
+  const base = rawBase && rawBase !== '/' ? String(rawBase).replace(/\/+$/, '') : '';
 
   // View Transitions API config (document.startViewTransition)
   const viewTransitionConfig = viewTransitions ? {
@@ -168,6 +226,13 @@ export function createRouter(options = {}) {
   let renderingInViewTransition = false;
   // Pending async route component render (awaited by view transitions)
   let pendingRender = null;
+  // Id of the latest navigation: an older one stops at its next await
+  let navigationId = 0;
+  // router.loading is on while guards run or an async component loads
+  let navLoading = false;
+  let renderLoading = false;
+  // Initial navigation started by start()
+  let readyPromise = null;
 
   // Route error handler (configurable)
   let onRouteError = options.onRouteError || null;
@@ -239,14 +304,34 @@ export function createRouter(options = {}) {
    * Get current path based on mode
    */
   function getPath() {
+    return getLocation().path;
+  }
+
+  /**
+   * Current location split into path, query string and hash, in either mode.
+   * In hash mode the query lives in the hash: '#/search?q=x'.
+   * @returns {{path: string, search: string, hash: string}}
+   */
+  function getLocation() {
     if (mode === 'hash') {
-      return window.location.hash.slice(1) || '/';
+      const { path, search, hash } = splitPath(window.location.hash.slice(1) || '/');
+      return { path: path.startsWith('/') ? path : '/' + path, search, hash };
     }
-    let path = window.location.pathname;
-    if (base && path.startsWith(base)) {
+    let path = window.location.pathname || '/';
+    if (base && (path === base || path.startsWith(base + '/'))) {
       path = path.slice(base.length) || '/';
     }
-    return path;
+    return { path, search: window.location.search || '', hash: window.location.hash || '' };
+  }
+
+  function setNavLoading(value) {
+    navLoading = value;
+    isLoading.set(navLoading || renderLoading);
+  }
+
+  function setRenderLoading(value) {
+    renderLoading = value;
+    isLoading.set(navLoading || renderLoading);
   }
 
   /**
@@ -255,7 +340,21 @@ export function createRouter(options = {}) {
   function findRoute(path) {
     // Use trie for efficient lookup
     const result = routeTrie.find(path);
-    if (result) {
+    if (result && result.route) {
+      // Routes sharing a trie node can name their params differently
+      // ('/users/:id' and '/users/:userId/edit'): name them from the route
+      const { route } = result;
+      if (route.paramNames && route.paramNames.length > 0 && route.regex) {
+        const normalized = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+        const m = route.regex.exec(normalized);
+        if (m) {
+          const params = {};
+          route.paramNames.forEach((name, i) => {
+            params[name] = safeDecode(m[i + 1] ?? '');
+          });
+          return { route, params };
+        }
+      }
       return result;
     }
 
@@ -270,160 +369,204 @@ export function createRouter(options = {}) {
   }
 
   /**
-   * Navigate to a path
+   * Find a route, following alias chains (with loop protection)
+   * @param {string} path - Path without query or hash
    */
-  async function navigate(path, options = {}) {
-    const { replace = false, query = {}, state = null } = options;
+  function resolveMatch(path) {
+    let match = findRoute(path);
+    // Issue #68: Resolve alias — follow alias chain (with loop protection)
+    const visited = new Set();
+    while (match?.route?.alias && !visited.has(match.route.pattern)) {
+      visited.add(match.route.pattern);
+      const aliasMatch = findRoute(match.route.alias);
+      if (!aliasMatch) break;
+      match = aliasMatch;
+    }
+    return match;
+  }
 
-    // Issue #72: Set loading state at start of navigation
-    const hasAsyncWork = middleware.length > 0 || beforeHooks.length > 0 || resolveHooks.length > 0;
-    if (hasAsyncWork) {
-      isLoading.set(true);
+  /**
+   * Whether a navigation has guards to run (and so must wait for them)
+   */
+  function hasGuards(match, leavePath) {
+    return middleware.length > 0 || beforeHooks.length > 0 || resolveHooks.length > 0
+      || Boolean(match?.route?.beforeEnter)
+      || (beforeLeaveHooks.get(leavePath)?.length ?? 0) > 0;
+  }
+
+  /**
+   * Run beforeLeave hooks, middleware, beforeEach, beforeEnter and
+   * beforeResolve, in that order. Stops as soon as a newer navigation starts.
+   * @returns {Promise<{ok: boolean, redirect?: string, options?: Object}>}
+   */
+  async function runGuards(to, from, match, isCurrent, redirectOptions) {
+    // Issue #66: beforeLeave hooks of the current route
+    const leaveCallbacks = beforeLeaveHooks.get(from.path);
+    if (leaveCallbacks && leaveCallbacks.length > 0) {
+      for (const cb of [...leaveCallbacks]) {
+        const result = await cb(to, from);
+        if (!isCurrent() || result === false) return { ok: false };
+      }
     }
 
+    if (middleware.length > 0) {
+      const runMiddleware = createMiddlewareRunner(middleware);
+      const result = await runMiddleware({ to, from });
+      if (!isCurrent() || result.aborted) return { ok: false };
+      if (result.redirectPath) return { ok: false, redirect: result.redirectPath, options: redirectOptions };
+      // Merge middleware meta into this navigation's meta
+      Object.assign(to.meta, result.meta);
+    }
+
+    const guards = [...beforeHooks];
+    if (match?.route?.beforeEnter) guards.push(match.route.beforeEnter);
+    guards.push(...resolveHooks);
+    for (const guard of guards) {
+      const result = await guard(to, from);
+      if (!isCurrent() || result === false) return { ok: false };
+      if (typeof result === 'string') return { ok: false, redirect: result, options: redirectOptions };
+    }
+    return { ok: true };
+  }
+
+  /**
+   * Current route as a guard context
+   */
+  function currentLocation() {
+    return {
+      path: currentPath.peek(),
+      params: currentParams.peek(),
+      query: currentQuery.peek(),
+      meta: currentMeta.peek()
+    };
+  }
+
+  /**
+   * Run the afterEnter hooks registered for a path
+   */
+  function runAfterEnter(to) {
+    const enterCallbacks = afterEnterHooks.get(to.path);
+    if (enterCallbacks && enterCallbacks.length > 0) {
+      for (const cb of [...enterCallbacks]) {
+        cb(to);
+      }
+    }
+  }
+
+  /**
+   * Navigate to a path
+   * @param {string} path - Target, may carry a query string and a hash
+   * @param {Object} [options] - replace, query, state, viewTransition
+   * @param {number} [redirects=0] - Redirects followed so far (internal)
+   * @returns {Promise<boolean>} Whether the navigation happened
+   */
+  async function navigate(path, options = {}, redirects = 0) {
+    const { replace = false, query = {}, state = null } = options;
+    const initial = options[INITIAL_NAVIGATION] === true;
+
+    // A newer navigation makes this one stop at its next await
+    const navId = ++navigationId;
+    const isCurrent = () => navId === navigationId;
+
+    if (redirects > MAX_REDIRECTS) {
+      log.error(`Navigation to "${path}" stopped after ${MAX_REDIRECTS} redirects (redirect loop?)`);
+      setNavLoading(false);
+      return false;
+    }
+
+    // '/search?q=x#top': route on the path, keep the query and hash
+    const target = splitPath(path);
+    const routePath = target.path;
+    const match = resolveMatch(routePath);
+
+    // Issue #70: query from the path, then options.query on top (null removes a key)
+    const mergedQuery = target.search ? { ...parseQuery(target.search), ...query } : query;
+    const queryString = buildQueryString(mergedQuery);
+    const fullPath = routePath + (queryString ? '?' + queryString : '') + target.hash;
+
+    // Handle redirect routes (a redirect keeps the push/replace of the navigation)
+    if (match?.route?.redirect) {
+      const redirectPath = typeof match.route.redirect === 'function'
+        ? match.route.redirect({ params: match.params, query: mergedQuery })
+        : match.route.redirect;
+      return navigate(redirectPath, { replace: replace || initial, state }, redirects + 1);
+    }
+
+    const from = currentLocation();
+
+    // Issue #70: Parse query with typed option
+    const parsedQuery = parseQuery(queryString, { typed: parseQueryTypes });
+
+    const to = {
+      path: routePath,
+      params: match?.params || {},
+      query: parsedQuery,
+      // A copy: middleware meta must not leak into the route definition
+      meta: { ...(match?.route?.meta || {}) },
+      hash: target.hash,
+      fullPath
+    };
+
+    // Issue #72: loading while guards run; a navigation without guards
+    // ends the loading state of the one it replaces
+    const guarded = hasGuards(match, from.path);
+    setNavLoading(guarded);
+
     try {
-      // Find matching route first (needed for beforeEnter guard)
-      let match = findRoute(path);
-
-      // Issue #68: Resolve alias — follow alias chain (with loop protection)
-      const visited = new Set();
-      while (match?.route?.alias && !visited.has(match.route.pattern)) {
-        visited.add(match.route.pattern);
-        const aliasTarget = match.route.alias;
-        const aliasMatch = findRoute(aliasTarget);
-        if (aliasMatch) {
-          match = aliasMatch;
-        } else {
-          break;
+      if (guarded) {
+        const outcome = await runGuards(to, from, match, isCurrent, { replace: replace || initial, state });
+        if (outcome.redirect && isCurrent()) {
+          return navigate(outcome.redirect, outcome.options, redirects + 1);
         }
+        if (!outcome.ok) return false;
       }
 
-      // Issue #70: Build full path with query using buildQueryString (array + null support)
-      let fullPath = path;
-      const queryString = buildQueryString(query);
-      if (queryString) {
-        fullPath += '?' + queryString;
-      }
+      // Save scroll position before leaving (the first load has nothing to leave)
+      if (!initial) scrollManager.saveScrollPosition(from.path);
 
-      // Handle redirect
-      if (match?.route?.redirect) {
-        const redirectPath = typeof match.route.redirect === 'function'
-          ? match.route.redirect({ params: match.params, query })
-          : match.route.redirect;
-        return navigate(redirectPath, { replace: true });
-      }
+      // Update URL (the first navigation keeps the URL as the browser loaded it)
+      const url = initial
+        ? (mode === 'hash' ? window.location.hash || `#${fullPath}` : `${window.location.pathname}${window.location.search}${window.location.hash}`)
+        : (mode === 'hash' ? `#${fullPath}` : `${base}${fullPath}`);
+      if (!replace && !initial) historyIndex++;
+      const historyState = { ...(state || {}), path: fullPath, __pulseIdx: historyIndex };
 
-      // Create navigation context for guards
-      const from = {
-        path: currentPath.peek(),
-        params: currentParams.peek(),
-        query: currentQuery.peek(),
-        meta: currentMeta.peek()
-      };
-
-      // Issue #70: Parse query with typed option
-      const parsedQuery = parseQuery(queryString, { typed: parseQueryTypes });
-
-      const to = {
-        path,
-        params: match?.params || {},
-        query: parsedQuery,
-        meta: match?.route?.meta || {}
-      };
-
-      // Issue #66: Run beforeLeave hooks for the current route
-      const leavePath = currentPath.peek();
-      const leaveCallbacks = beforeLeaveHooks.get(leavePath);
-      if (leaveCallbacks && leaveCallbacks.length > 0) {
-        for (const cb of [...leaveCallbacks]) {
-          const result = await cb(to, from);
-          if (result === false) return false;
-        }
-      }
-
-      // Run middleware if configured
-      if (middleware.length > 0) {
-        const runMiddleware = createMiddlewareRunner(middleware);
-        const middlewareResult = await runMiddleware({ to, from });
-        if (middlewareResult.aborted) {
-          return false;
-        }
-        if (middlewareResult.redirectPath) {
-          return navigate(middlewareResult.redirectPath, { replace: true });
-        }
-        // Merge middleware meta into route meta
-        Object.assign(to.meta, middlewareResult.meta);
-      }
-
-      // Run global beforeEach hooks
-      for (const hook of beforeHooks) {
-        const result = await hook(to, from);
-        if (result === false) return false;
-        if (typeof result === 'string') {
-          return navigate(result, options);
-        }
-      }
-
-      // Run per-route beforeEnter guard
-      if (match?.route?.beforeEnter) {
-        const result = await match.route.beforeEnter(to, from);
-        if (result === false) return false;
-        if (typeof result === 'string') {
-          return navigate(result, options);
-        }
-      }
-
-      // Run beforeResolve hooks (after per-route guards)
-      for (const hook of resolveHooks) {
-        const result = await hook(to, from);
-        if (result === false) return false;
-        if (typeof result === 'string') {
-          return navigate(result, options);
-        }
-      }
-
-      // Save scroll position before leaving
-      scrollManager.saveScrollPosition(currentPath.peek());
-
-      // Update URL
-      const url = mode === 'hash' ? `#${fullPath}` : `${base}${fullPath}`;
-      if (!replace) historyIndex++;
-      const historyState = { path: fullPath, ...(state || {}), __pulseIdx: historyIndex };
-
-      if (replace) {
+      if (replace || initial) {
         window.history.replaceState(historyState, '', url);
       } else {
         window.history.pushState(historyState, '', url);
       }
 
-      // Update reactive state and scroll, in a view transition when enabled
+      // Update reactive state and scroll, in a view transition when enabled.
+      // A new page starts at the top; the first load restores its position.
       await commitNavigation(async () => {
-        await updateRoute(path, parsedQuery, match);
-        handleScroll(to, from, scrollManager.getScrollPosition(path), scrollBehavior);
-      }, to, from, replace ? 'replace' : 'forward', options.viewTransition);
+        await updateRoute(routePath, parsedQuery, match, to.meta);
+        const saved = initial ? scrollManager.getScrollPosition(routePath) : null;
+        handleScroll(to, from, saved, scrollBehavior);
+      // The first page load is not animated (no view transition)
+      }, to, from, replace ? 'replace' : 'forward', initial ? false : options.viewTransition);
 
       // Issue #66: Run afterEnter hooks for the new route
-      const enterCallbacks = afterEnterHooks.get(path);
-      if (enterCallbacks && enterCallbacks.length > 0) {
-        for (const cb of [...enterCallbacks]) {
-          cb(to);
-        }
-      }
+      runAfterEnter(to);
 
       return true;
     } finally {
-      // Issue #72: Always reset loading state
-      isLoading.set(false);
+      // Issue #72: the latest navigation ends the loading state
+      if (isCurrent()) setNavLoading(false);
     }
   }
+
+  /** navigate() without its internal redirect counter */
+  const publicNavigate = (path, options) => navigate(path, options);
 
   /**
    * Update the current route state
    */
-  async function updateRoute(path, query = {}, match = null) {
+  async function updateRoute(path, query = {}, match = null, meta = null) {
     if (!match) {
       match = findRoute(path);
     }
+    const routeMeta = meta ?? match?.route?.meta ?? {};
 
     batch(() => {
       currentPath.set(path);
@@ -432,7 +575,7 @@ export function createRouter(options = {}) {
       if (match) {
         currentRoute.set(match.route);
         currentParams.set(match.params);
-        currentMeta.set(match.route.meta || {});
+        currentMeta.set(routeMeta);
       } else {
         currentRoute.set(null);
         currentParams.set({});
@@ -445,7 +588,7 @@ export function createRouter(options = {}) {
       path,
       params: match?.params || {},
       query,
-      meta: match?.route?.meta || {}
+      meta: routeMeta
     };
 
     for (const hook of afterHooks) {
@@ -454,21 +597,102 @@ export function createRouter(options = {}) {
   }
 
   /**
-   * Handle browser navigation (back/forward)
+   * Handle browser navigation (back/forward). Guards run as for navigate();
+   * a blocked navigation puts the browser back on the entry it left.
    */
-  function handlePopState(event) {
-    const path = getPath();
-    const query = parseQuery(window.location.search);
+  async function handlePopState(event) {
     const index = event?.state?.__pulseIdx;
+
+    // The browser coming back after a router undid a blocked back/forward
+    if (isUndoPopState(event)) {
+      if (typeof index === 'number') historyIndex = index;
+      return false;
+    }
+
+    const loc = getLocation();
+    const previousIndex = historyIndex;
     let direction = 'back';
     if (typeof index === 'number') {
       direction = index > historyIndex ? 'forward' : 'back';
-      historyIndex = index;
     }
-    const match = findRoute(path);
-    const to = { path, params: match?.params || {}, query, meta: match?.route?.meta || {} };
-    const from = { path: currentPath.peek(), params: currentParams.peek(), query: currentQuery.peek(), meta: currentMeta.peek() };
-    return commitNavigation(() => updateRoute(path, query, match), to, from, direction);
+
+    const navId = ++navigationId;
+    const isCurrent = () => navId === navigationId;
+    const match = resolveMatch(loc.path);
+
+    if (match?.route?.redirect) {
+      if (typeof index === 'number') historyIndex = index;
+      const redirectPath = typeof match.route.redirect === 'function'
+        ? match.route.redirect({ params: match.params, query: parseQuery(loc.search) })
+        : match.route.redirect;
+      return navigate(redirectPath, { replace: true }, 1);
+    }
+
+    const query = parseQuery(loc.search, { typed: parseQueryTypes });
+    const from = currentLocation();
+    const to = {
+      path: loc.path,
+      params: match?.params || {},
+      query,
+      meta: { ...(match?.route?.meta || {}) },
+      hash: loc.hash,
+      fullPath: loc.path + loc.search + loc.hash
+    };
+
+    // Put the browser back on the entry it left
+    const undo = () => {
+      if (typeof index === 'number' && index !== previousIndex) {
+        pendingUndoIndex = previousIndex;
+        window.history.go(previousIndex - index);
+      }
+    };
+
+    const guarded = hasGuards(match, from.path);
+    setNavLoading(guarded);
+    try {
+      if (guarded) {
+        let outcome;
+        try {
+          outcome = await runGuards(to, from, match, isCurrent, { replace: true });
+        } catch (error) {
+          // Nobody awaits a popstate listener: report instead of rejecting
+          log.error('Back/forward navigation failed in a guard:', error);
+          if (isCurrent()) undo();
+          return false;
+        }
+        if (!isCurrent()) return false;
+        if (outcome.redirect) {
+          if (typeof index === 'number') historyIndex = index;
+          return navigate(outcome.redirect, outcome.options, 1);
+        }
+        if (!outcome.ok) {
+          undo();
+          return false;
+        }
+      }
+
+      if (typeof index === 'number') historyIndex = index;
+      scrollManager.saveScrollPosition(from.path);
+
+      await commitNavigation(async () => {
+        await updateRoute(to.path, query, match, to.meta);
+        handleScroll(to, from, scrollManager.getScrollPosition(to.path), scrollBehavior);
+      }, to, from, direction);
+
+      runAfterEnter(to);
+      return true;
+    } finally {
+      if (isCurrent()) setNavLoading(false);
+    }
+  }
+
+  /**
+   * popstate listener: nobody awaits it, so failures are logged
+   */
+  function onPopState(event) {
+    handlePopState(event).catch(error => {
+      log.error('Back/forward navigation failed:', error);
+    });
   }
 
   /**
@@ -550,18 +774,42 @@ export function createRouter(options = {}) {
    * Start listening to navigation events
    */
   function start() {
-    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('popstate', onPopState);
 
-    const initialIndex = window.history?.state?.__pulseIdx;
+    const history = window.history;
+    const initialIndex = history?.state?.__pulseIdx;
     if (typeof initialIndex === 'number') historyIndex = initialIndex;
 
-    // Initial route
-    const query = parseQuery(window.location.search);
-    updateRoute(getPath(), query);
+    // The router restores scroll positions itself
+    let previousScrollRestoration = null;
+    if (history && typeof history.scrollRestoration === 'string') {
+      previousScrollRestoration = history.scrollRestoration;
+      history.scrollRestoration = 'manual';
+    }
+
+    // Initial route: a real navigation, so redirects, aliases and guards apply
+    const loc = getLocation();
+    readyPromise = navigate(loc.path + loc.search + loc.hash, {
+      replace: true,
+      state: history?.state ?? null,
+      [INITIAL_NAVIGATION]: true
+    });
+    // isReady() still rejects; without a caller the error is logged
+    readyPromise.catch(error => log.error('Initial navigation failed:', error));
 
     return () => {
-      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('popstate', onPopState);
+      if (previousScrollRestoration !== null) history.scrollRestoration = previousScrollRestoration;
     };
+  }
+
+  /**
+   * Resolves once the initial navigation started by start() is done
+   * (guards included), with whether it happened.
+   * @returns {Promise<boolean>}
+   */
+  function isReady() {
+    return readyPromise ?? Promise.resolve(true);
   }
 
   /**
@@ -573,8 +821,12 @@ export function createRouter(options = {}) {
     a.href = href;
 
     const handleClick = (e) => {
-      // Allow ctrl/cmd+click for new tab
-      if (e.ctrlKey || e.metaKey) return;
+      // Let the browser handle new tab/window, downloads and other buttons
+      if (e.defaultPrevented) return;
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      if (typeof e.button === 'number' && e.button !== 0) return;
+      const target = typeof a.getAttribute === 'function' ? a.getAttribute('target') : null;
+      if (target && target !== '_self') return;
 
       e.preventDefault();
       navigate(path, options);
@@ -582,13 +834,21 @@ export function createRouter(options = {}) {
 
     a.addEventListener('click', handleClick);
 
-    // Add active class when route matches
+    // Active class (and aria-current) when the route matches; a link with
+    // a query string or hash is compared on its path
+    const linkPath = splitPath(path).path;
+    const activeClass = options.activeClass || 'active';
     const disposeEffect = effect(() => {
       const current = currentPath.get();
-      if (current === path || (options.exact === false && current.startsWith(path))) {
-        a.classList.add(options.activeClass || 'active');
+      const active = options.exact === false ? isPathWithin(current, linkPath) : current === linkPath;
+      if (active) {
+        a.classList.add(activeClass);
       } else {
-        a.classList.remove(options.activeClass || 'active');
+        a.classList.remove(activeClass);
+      }
+      if (typeof a.setAttribute === 'function') {
+        if (current === linkPath) a.setAttribute('aria-current', 'page');
+        else a.removeAttribute('aria-current');
       }
     });
 
@@ -621,6 +881,8 @@ export function createRouter(options = {}) {
 
     let currentView = null;
     let cleanup = null;
+    // Each route change gets a token; work of an older one is dropped
+    let renderToken = 0;
 
     /**
      * Remove old view, optionally with CSS transition
@@ -644,7 +906,8 @@ export function createRouter(options = {}) {
         });
         setTimeout(() => {
           oldView.classList.remove(transitionConfig.leaveClass, transitionConfig.leaveActiveClass);
-          container.replaceChildren();
+          // Remove only the leaving view: a newer route may already be shown
+          if (oldView.parentNode === container) container.removeChild(oldView);
           onDone();
         }, transitionConfig.duration);
       } else {
@@ -677,20 +940,33 @@ export function createRouter(options = {}) {
       const params = currentParams.get();
       const query = currentQuery.get();
 
+      const token = ++renderToken;
+      const isCurrentRender = () => token === renderToken;
+
       // Cleanup previous view
       if (cleanup) cleanup();
 
       const oldView = currentView;
       currentView = null;
+      // An async component of the previous route no longer loads anything shown
+      if (renderLoading) setRenderLoading(false);
 
       function renderRoute() {
+        // A newer route change happened during the leave transition
+        if (!isCurrentRender()) return;
+        // The handler runs untracked: signals it reads must not make the
+        // outlet re-create the whole page when they change
+        untrack(renderRouteNow);
+      }
+
+      function renderRouteNow() {
         if (route && route.handler) {
           // Create context for the route handler
           const ctx = {
             params,
             query,
             path: currentPath.peek(),
-            navigate,
+            navigate: publicNavigate,
             router
           };
 
@@ -748,12 +1024,14 @@ export function createRouter(options = {}) {
             routeError.set(null);
           } else if (result && typeof result.then === 'function') {
             // Async component
-            isLoading.set(true);
+            setRenderLoading(true);
             routeError.set(null);
             const render = result
               .then(component => {
-                isLoading.set(false);
-                let view = typeof component === 'function' ? component(ctx) : component;
+                // The user navigated elsewhere meanwhile: do not show it
+                if (!isCurrentRender()) return;
+                setRenderLoading(false);
+                let view = untrack(() => renderComponent(component, ctx));
                 if (view instanceof Node) {
                   // Issue #71: Wrap with layout
                   if (route.layout && typeof route.layout === 'function') {
@@ -771,7 +1049,8 @@ export function createRouter(options = {}) {
                 }
               })
               .catch(error => {
-                isLoading.set(false);
+                if (!isCurrentRender()) return;
+                setRenderLoading(false);
                 handleError(error);
               });
             pendingRender = render;
@@ -848,10 +1127,12 @@ export function createRouter(options = {}) {
    */
   function isActive(path, exact = false) {
     const current = currentPath.get();
+    const target = splitPath(path).path;
     if (exact) {
-      return current === path;
+      return current === target;
     }
-    return current.startsWith(path);
+    // Segment by segment: '/users' is not active on '/users-admin'
+    return isPathWithin(current, target);
   }
 
   /**
@@ -863,6 +1144,7 @@ export function createRouter(options = {}) {
    * // Returns: [{route: adminRoute, params: {}}, {route: userRoute, params: {id: '123'}}]
    */
   function getMatchedRoutes(path) {
+    path = splitPath(path).path;
     const matches = [];
     for (const route of compiledRoutes) {
       const params = matchRoute(route.pattern, path);
@@ -985,8 +1267,9 @@ export function createRouter(options = {}) {
     viewTransition: activeViewTransition,
 
     // Navigation methods
-    navigate,
+    navigate: publicNavigate,
     start,
+    isReady,
     link,
     outlet,
     back: () => {

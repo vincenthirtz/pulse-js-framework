@@ -21,6 +21,10 @@ export interface NavigationTarget {
   query: QueryParams;
   meta: RouteMeta;
   matched?: RouteDefinition[];
+  /** Hash of the target, with its '#' ('' when none) */
+  hash?: string;
+  /** Path, query string and hash, as put in the URL */
+  fullPath?: string;
 }
 
 /** Navigation guard return type */
@@ -110,7 +114,11 @@ export interface LazyOptions {
 }
 
 /** Lazy route handler */
-export type LazyRouteHandler = (ctx: RouteContext) => Node;
+export interface LazyRouteHandler {
+  (ctx: RouteContext): Node;
+  /** Load the module without rendering it (used by preload()) */
+  load(): Promise<unknown>;
+}
 
 /** Router options */
 export interface RouterOptions {
@@ -264,10 +272,17 @@ export interface Router {
   getMatchedRoutes(path: string): MatchedRoute[];
 
   /**
-   * Start listening to navigation events
+   * Start listening to navigation events, and navigate to the current URL
+   * (redirect routes, aliases and guards apply to the first load)
    * @returns Stop function
    */
   start(): () => void;
+
+  /**
+   * Resolves once the first navigation started by start() is done,
+   * guards included, with whether it happened
+   */
+  isReady(): Promise<boolean>;
 
   /**
    * Match path against pattern
@@ -326,7 +341,7 @@ export declare function lazy(
  * const DashboardLazy = lazy(() => import('./Dashboard.js'));
  * link.addEventListener('mouseenter', () => preload(DashboardLazy));
  */
-export declare function preload(lazyHandler: LazyRouteHandler): Promise<void>;
+export declare function preload(lazyHandler: LazyRouteHandler | RouteHandler): Promise<unknown>;
 
 // =============================================================================
 // Standalone navigation hooks and history helpers
@@ -397,6 +412,15 @@ export interface ParsedPattern {
 
 /** Compile a pattern such as '/users/:id' or '/files/*path' */
 export declare function parsePattern(pattern: string): ParsedPattern;
+
+/** decodeURIComponent that returns the raw text when it is malformed */
+export declare function safeDecode(value: string): string;
+
+/** Split '/path?query#hash' into its parts (search keeps '?', hash keeps '#') */
+export declare function splitPath(location: string): { path: string; search: string; hash: string };
+
+/** Whether `path` is `prefix` or below it, segment by segment */
+export declare function isPathWithin(path: string, prefix: string): boolean;
 
 /** Route configuration in its normalized form */
 export interface NormalizedRoute {

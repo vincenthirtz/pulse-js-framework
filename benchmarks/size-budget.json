@@ -19,7 +19,7 @@
     {
       "name": "router",
       "code": "export { createRouter } from './runtime/router.js';",
-      "gzip": 16700
+      "gzip": 18100
     },
     {
       "name": "store",

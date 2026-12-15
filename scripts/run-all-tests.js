@@ -56,6 +56,7 @@ const testGroups = {
   ],
   routing: [
     'test:router',
+    'test:router-correctness',
     'test:router-view-transitions',
     'test:router-psc',
     'test:router-psc-integration',
