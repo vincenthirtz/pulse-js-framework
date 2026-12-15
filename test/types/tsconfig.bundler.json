@@ -1,0 +1,8 @@
+{
+  // Same checks with the resolution used by bundler-based projects (Vite...)
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler"
+  }
+}

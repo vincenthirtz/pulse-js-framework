@@ -1,0 +1,17 @@
+{
+  // Type-checks the published declarations (types/) as a consumer project
+  // would see them: files import 'pulse-js-framework/...', which TypeScript
+  // resolves to this package through its package.json "exports" map.
+  // Run with: npm run typecheck
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": false,
+    "target": "es2022",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["es2022", "dom"],
+    "types": []
+  },
+  "include": ["./*.ts", "../../types/**/*.d.ts"]
+}

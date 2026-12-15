@@ -28,7 +28,7 @@ export {
   onCleanup,
   context,
   resetContext
-} from './pulse';
+} from './pulse.js';
 
 // DOM Helpers
 export {
@@ -83,7 +83,7 @@ export {
   createElementPool,
   getPool,
   resetPool
-} from './dom';
+} from './dom.js';
 
 // Router
 export {
@@ -113,7 +113,7 @@ export {
   simpleRouter,
   lazy,
   preload
-} from './router';
+} from './router.js';
 
 // Store
 export {
@@ -142,7 +142,7 @@ export {
   usePlugin,
   loggerPlugin,
   historyPlugin
-} from './store';
+} from './store.js';
 
 // Logger
 export {
@@ -157,13 +157,13 @@ export {
   createLogger,
   logger,
   loggers
-} from './logger';
+} from './logger.js';
 
 // HMR (Hot Module Replacement)
 export {
   HMRContext,
   createHMRContext
-} from './hmr';
+} from './hmr.js';
 
 // Source Maps (Compiler)
 export {
@@ -174,10 +174,10 @@ export {
   SourceMapGenerator,
   SourceMapConsumer,
   encodeVLQ
-} from './sourcemap';
+} from './sourcemap.js';
 
 // LRU Cache
-export { LRUCache } from './lru-cache';
+export { LRUCache } from './lru-cache.js';
 
 // Utilities (XSS Prevention, etc.)
 export {
@@ -193,7 +193,7 @@ export {
   CancellableFunction,
   debounce,
   throttle
-} from './utils';
+} from './utils.js';
 
 // Async Primitives
 export {
@@ -214,7 +214,7 @@ export {
   usePolling,
   clearResourceCache,
   getResourceCacheStats
-} from './async';
+} from './async.js';
 
 // Form Management
 export {
@@ -237,7 +237,7 @@ export {
   useForm,
   useField,
   useFieldArray
-} from './form';
+} from './form.js';
 
 // Context API
 export {
@@ -252,4 +252,4 @@ export {
   disposeContext,
   useContextSelector,
   provideMany
-} from './context';
+} from './context.js';

@@ -3,7 +3,7 @@
  * @module pulse-js-framework/runtime/context
  */
 
-import { Pulse } from './pulse';
+import { Pulse } from './pulse.js';
 
 /** Context options */
 export interface ContextOptions {

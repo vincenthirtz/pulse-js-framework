@@ -12,7 +12,7 @@ export {
   onCleanup,
   untrack,
   Pulse
-} from './pulse';
+} from './pulse.js';
 
 // Re-export DOM types
 export {
@@ -28,4 +28,4 @@ export {
   cls,
   style,
   prop
-} from './dom';
+} from './dom.js';

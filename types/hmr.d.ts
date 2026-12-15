@@ -3,7 +3,7 @@
  * @module pulse-js-framework/runtime/hmr
  */
 
-import { Pulse, PulseOptions } from './pulse';
+import { Pulse, PulseOptions } from './pulse.js';
 
 /**
  * HMR Context interface for state preservation and effect cleanup

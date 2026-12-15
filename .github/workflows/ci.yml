@@ -43,6 +43,7 @@ jobs:
       deps: ${{ steps.filter.outputs.deps }}
       docs: ${{ steps.filter.outputs.docs }}
       ci: ${{ steps.filter.outputs.ci }}
+      types: ${{ steps.filter.outputs.types }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -72,6 +73,9 @@ jobs:
               - '*.md'
             ci:
               - '.github/workflows/**'
+            types:
+              - 'types/**'
+              - 'test/types/**'
 
   # Security audit - runs only when deps change
   security:
@@ -144,6 +148,36 @@ jobs:
       - name: Run Pulse semantic lint
         run: node cli/index.js lint
         continue-on-error: true
+
+  # TypeScript declarations (types/), checked as a consumer project sees them
+  # through the package "exports" map, with the TypeScript version pinned in
+  # devDependencies and both module resolutions (nodenext and bundler)
+  typecheck:
+    name: TypeScript Declarations
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [changes]
+    if: >-
+      needs.changes.outputs.types == 'true' ||
+      needs.changes.outputs.deps == 'true' ||
+      needs.changes.outputs.ci == 'true' ||
+      github.event_name == 'workflow_dispatch'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check declarations
+        run: npm run typecheck
 
   test:
     name: Test (Node ${{ matrix.node-version }}, shard ${{ matrix.shard }}/2)
@@ -346,11 +380,12 @@ jobs:
     name: Build
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [changes, test, lint]
+    needs: [changes, test, lint, typecheck]
     if: |
       always() &&
       (needs.test.result == 'success' || needs.test.result == 'skipped') &&
-      (needs.lint.result == 'success' || needs.lint.result == 'skipped')
+      (needs.lint.result == 'success' || needs.lint.result == 'skipped') &&
+      (needs.typecheck.result == 'success' || needs.typecheck.result == 'skipped')
 
     steps:
       - name: Checkout repository
@@ -501,13 +536,14 @@ jobs:
     name: Notify Discord on Failure
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    needs: [lint, test, coverage, build, deploy]
+    needs: [lint, typecheck, test, coverage, build, deploy]
     if: >-
       always() &&
       github.ref == 'refs/heads/main' &&
       github.event_name == 'push' &&
       (
         needs.lint.result == 'failure' ||
+        needs.typecheck.result == 'failure' ||
         needs.test.result == 'failure' ||
         needs.coverage.result == 'failure' ||
         needs.build.result == 'failure' ||
@@ -520,6 +556,7 @@ jobs:
         run: |
           FAILED_JOBS=""
           [ "${{ needs.lint.result }}" = "failure" ] && FAILED_JOBS="${FAILED_JOBS}Lint, "
+          [ "${{ needs.typecheck.result }}" = "failure" ] && FAILED_JOBS="${FAILED_JOBS}TypeScript, "
           [ "${{ needs.test.result }}" = "failure" ] && FAILED_JOBS="${FAILED_JOBS}Test, "
           [ "${{ needs.coverage.result }}" = "failure" ] && FAILED_JOBS="${FAILED_JOBS}Coverage, "
           [ "${{ needs.build.result }}" = "failure" ] && FAILED_JOBS="${FAILED_JOBS}Build, "

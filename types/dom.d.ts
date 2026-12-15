@@ -3,7 +3,7 @@
  * @module pulse-js-framework/runtime
  */
 
-import { Pulse } from './pulse';
+import { Pulse } from './pulse.js';
 
 /** Value or getter function */
 export type MaybeGetter<T> = T | (() => T);

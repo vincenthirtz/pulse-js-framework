@@ -3,7 +3,7 @@
  * @module pulse-js-framework/runtime/store
  */
 
-import { Pulse } from './pulse';
+import { Pulse } from './pulse.js';
 
 /** Store options */
 export interface StoreOptions {

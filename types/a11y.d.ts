@@ -3,7 +3,7 @@
  * Accessibility utilities for inclusive web applications
  */
 
-import { Pulse } from './pulse';
+import { Pulse } from './pulse.js';
 
 // =============================================================================
 // LIVE REGIONS

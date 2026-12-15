@@ -100,43 +100,43 @@
     },
     "./core/errors": "./runtime/errors.js",
     "./vite": {
-      "types": "./types/loaders.d.ts",
+      "types": "./types/loaders/vite.d.ts",
       "default": "./loader/vite-plugin.js"
     },
     "./vite/server-components": {
-      "types": "./types/loaders.d.ts",
+      "types": "./types/loaders/vite-server-components.d.ts",
       "default": "./loader/vite-plugin-server-components.js"
     },
     "./webpack": {
-      "types": "./types/loaders.d.ts",
+      "types": "./types/loaders/webpack.d.ts",
       "default": "./loader/webpack-loader.js"
     },
     "./webpack/server-components": {
-      "types": "./types/loaders.d.ts",
+      "types": "./types/loaders/webpack-server-components.d.ts",
       "default": "./loader/webpack-loader-server-components.js"
     },
     "./rollup": {
-      "types": "./types/loaders.d.ts",
+      "types": "./types/loaders/rollup.d.ts",
       "default": "./loader/rollup-plugin.js"
     },
     "./rollup/server-components": {
-      "types": "./types/loaders.d.ts",
+      "types": "./types/loaders/rollup-server-components.d.ts",
       "default": "./loader/rollup-plugin-server-components.js"
     },
     "./esbuild": {
-      "types": "./types/loaders.d.ts",
+      "types": "./types/loaders/esbuild.d.ts",
       "default": "./loader/esbuild-plugin.js"
     },
     "./esbuild/server-components": {
-      "types": "./types/loaders.d.ts",
+      "types": "./types/loaders/esbuild-server-components.d.ts",
       "default": "./loader/esbuild-plugin-server-components.js"
     },
     "./parcel": {
-      "types": "./types/loaders.d.ts",
+      "types": "./types/loaders/parcel.d.ts",
       "default": "./loader/parcel-plugin.js"
     },
     "./swc": {
-      "types": "./types/loaders.d.ts",
+      "types": "./types/loaders/swc.d.ts",
       "default": "./loader/swc-plugin.js"
     },
     "./mobile": "./mobile/bridge/pulse-native.js",
@@ -198,6 +198,7 @@
     "format": "node cli/index.js format",
     "lint": "node cli/index.js lint",
     "prepublishOnly": "npm test",
+    "typecheck": "tsc -p test/types && tsc -p test/types/tsconfig.bundler.json",
     "test": "node scripts/sync-tests.js --fix && node scripts/run-all-tests.js",
     "test:a11y": "node test/a11y.test.js",
     "test:a11y-enhanced": "node test/a11y-enhanced.test.js",
@@ -385,5 +386,7 @@
     "node": ">=20.0.0"
   },
   "dependencies": {},
-  "devDependencies": {}
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
 }

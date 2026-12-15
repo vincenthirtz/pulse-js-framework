@@ -3,7 +3,7 @@
  * @module pulse-js-framework/runtime/i18n
  */
 
-import { Pulse } from './pulse';
+import { Pulse } from './pulse.js';
 
 // ============================================================================
 // I18n Error

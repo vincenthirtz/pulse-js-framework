@@ -3,8 +3,8 @@
  * @module pulse-js-framework/runtime/http
  */
 
-import { Pulse } from './pulse';
-import { AsyncStatus, UseResourceReturn, ResourceOptions } from './async';
+import { Pulse } from './pulse.js';
+import { AsyncStatus, UseResourceReturn, ResourceOptions } from './async.js';
 
 // ============================================================================
 // Error Types
