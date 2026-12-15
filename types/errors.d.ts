@@ -177,7 +177,8 @@ export declare class PulseError extends Error {
  * Default code: 'COMPILE_ERROR'
  */
 export declare class CompileError extends PulseError {
-  readonly name: 'CompileError';
+  /** 'CompileError', or the name of the subclass the instance belongs to */
+  readonly name: 'CompileError' | 'LexerError' | 'ParserError' | 'TransformError';
 
   constructor(message: string, options?: PulseErrorOptions);
 }
@@ -228,7 +229,12 @@ export declare class TransformError extends CompileError {
  * Default code: 'RUNTIME_ERROR'
  */
 export declare class RuntimeError extends PulseError {
-  readonly name: 'RuntimeError';
+  /**
+   * 'RuntimeError', or the name of the subclass the instance belongs to.
+   * Open-ended: client errors take their class's errorName (HttpError,
+   * GraphQLError, or any name given to createClientErrorClass).
+   */
+  readonly name: string;
 
   constructor(message: string, options?: PulseErrorOptions);
 }
@@ -375,7 +381,8 @@ export declare function createClientErrorClass(config: ClientErrorClassConfig): 
  * Default code: 'CLI_ERROR'
  */
 export declare class CLIError extends PulseError {
-  readonly name: 'CLIError';
+  /** 'CLIError', or 'ConfigError' for that subclass */
+  readonly name: 'CLIError' | 'ConfigError';
 
   constructor(message: string, options?: PulseErrorOptions);
 }

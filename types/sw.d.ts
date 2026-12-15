@@ -7,6 +7,16 @@
 // Cache Strategy Types
 // ============================================================================
 
+/**
+ * The parts of a service worker FetchEvent used by CacheStrategy.handle().
+ * Declared here because FetchEvent only exists in the "webworker" lib, which
+ * conflicts with the "dom" lib most projects use; a real FetchEvent matches it.
+ */
+export interface FetchEventLike {
+  readonly request: Request;
+  respondWith(response: Response | PromiseLike<Response>): void;
+}
+
 /** Supported cache strategy names */
 export type CacheStrategyName =
   | 'cache-first'
@@ -51,7 +61,7 @@ export interface CacheStrategy {
    * @param event The service worker FetchEvent
    * @returns True if this strategy handled the event, false if the request did not match
    */
-  handle(event: FetchEvent): boolean;
+  handle(event: FetchEventLike): boolean;
 
   /**
    * Fetch a request using this strategy (without FetchEvent).

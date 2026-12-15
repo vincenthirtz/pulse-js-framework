@@ -200,7 +200,7 @@ export interface WebpackLoaderOptions extends BasePulsePluginOptions {
  * The pitch loader has no meaningful return value but is typed for
  * compatibility with Webpack's loader interface.
  */
-export type WebpackPitchResult = string | Buffer | undefined;
+export type WebpackPitchResult = string | Uint8Array | undefined; // Buffer is a Uint8Array
 
 declare module 'pulse-js-framework/webpack' {
   /**
